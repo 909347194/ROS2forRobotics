@@ -5,7 +5,7 @@
 
 > 本文件是**规划与制作规范**，不是课件本身。课件按 `讲次-主题.pptx` 落在本目录下。
 
-**技术基线（已确认）**：C++17 · Ubuntu 22.04 · g++ · CMake · VSCode · ROS2 Humble
+**技术基线**：C++17（局部 C++20）· Ubuntu 24.04 · g++ 13 · CMake 3.28 · VSCode · ROS2 Jazzy
 
 ---
 
@@ -204,7 +204,7 @@ C++ 真正的门槛在这里。这一段学完，才能看懂 ROS2 的类层次�
 | 项 | 内容 |
 |---|---|
 | 核心内容 | 函数模板与类型推导；类模板；模板特化与偏特化；非类型模板参数；可变参数模板（读懂即可）；SFINAE 一句话带过；`constexpr` 与编译期计算；C++20 `concepts` 约束写法；模板为什么必须写在头文件 |
-| 代码演示 | 写一个 `Pid<T>` 模板，用 `concept` 约束为浮点类型；编译期算一个查找表 |
+| 代码演示 | 写一个 `Pid<T>` 模板，用 `concept` 约束为浮点类型；编译期算一个查找表。**含 `concept` 的页一律用 `-std=c++20` 并在页脚标注** |
 | 重点 | 目标是**能读懂** ROS2 里的模板代码，不是能写出复杂的模板元编程 |
 | 页数 | 24 |
 | 坑 | 模板报错信息极长——教怎么找「实例化自」那一行 |
@@ -261,7 +261,7 @@ A* 的优先队列、点云的最近邻索引。这些用 STL 现成容器往往
 | 项 | 内容 |
 |---|---|
 | 核心内容 | C++11/14/17/20 各自带来了什么（时间轴）；`auto`、`range-for`、`nullptr`、`using` 别名；结构化绑定；`optional` / `variant` / `string_view`；`if constexpr`；`std::filesystem`；C++20 的 `concepts` 与三路比较 `<=>`（本课唯一深入讲的两个 20 特性）；`modules` 只做了解；Core Guidelines 十条铁律 |
-| 代码演示 | 同一段「解析配置文件」的代码，C++03 写法 60 行 → C++17 写法 24 行 → 加 `concept` 约束的泛型版 18 行，逐条对照 |
+| 代码演示 | 同一段「解析配置文件」的代码，C++03 写法 60 行 → C++17 写法 24 行 → 加 `concept` 约束的泛型版 18 行，逐条对照。**后两段用 `-std=c++20`，页脚标注** |
 | 重点 | 「新标准不是炫技，是把容易写错的地方从语言层面堵掉」 |
 | 页数 | 26 |
 | 坑 | `string_view` 不拥有内存，指向临时对象就悬垂 |
@@ -295,7 +295,7 @@ A* 的优先队列、点云的最近邻索引。这些用 STL 现成容器往往
 
 | 项 | 内容 |
 |---|---|
-| 核心内容 | **① 依赖怎么找进来**：`find_package` 的两种模式（Config 模式 vs Module 模式，`FindXXX.cmake` 是谁写的）；`pkg-config` 与 `CMAKE_PREFIX_PATH`；`FetchContent` 直接拉源码；vcpkg / conan 两种包管理器各管什么。**② 静态库与动态库**：`.a` 与 `.so` 的区别、`POSITION_INDEPENDENT_CODE`、符号可见性、链接顺序。**③ 把自己的库导出**：`install(TARGETS ... EXPORT ...)`、`install(EXPORT ...)`、`install(DIRECTORY include/ ...)`、生成 `xxxConfig.cmake` 与 `xxxConfigVersion.cmake`（`configure_package_config_file`）、namespace 命名，最后在**另一个工程里 `find_package(你的包)` 成功链接**。**④ 与 ROS2 对接**：`ament_cmake` 与纯 CMake 的关系（就是一层封装）；`ament_target_dependencies` 到底做了什么事；`rosidl_generate_interfaces` 生成的消息库怎么被 target 链接；`colcon build --cmake-args` 怎么传参；install 空间为什么长成 `install/lib` + `install/include` 那样。**⑤ 质量工具**：gtest 单元测试、clang-format / clang-tidy、GitHub Actions 跑 CI |
+| 核心内容 | **① 依赖怎么找进来**：`find_package` 的两种模式（Config 模式 vs Module 模式，`FindXXX.cmake` 是谁写的）；`pkg-config` 与 `CMAKE_PREFIX_PATH`；`FetchContent` 直接拉源码；vcpkg / conan 两种包管理器各管什么。**② 静态库与动态库**：`.a` 与 `.so` 的区别、`POSITION_INDEPENDENT_CODE`、符号可见性、链接顺序。**③ 把自己的库导出**：`install(TARGETS ... EXPORT ...)`、`install(EXPORT ...)`、`install(DIRECTORY include/ ...)`、生成 `xxxConfig.cmake` 与 `xxxConfigVersion.cmake`（`configure_package_config_file`）、namespace 命名，最后在**另一个工程里 `find_package(你的包)` 成功链接**。**④ 与 ROS2 对接**：`ament_cmake` 与纯 CMake 的关系（就是一层封装）；**依赖写法的新旧两版**——`ament_target_dependencies` 做了什么、为什么 Jazzy 起官方转向 `target_link_libraries(... PUBLIC rclcpp::rclcpp)`，两种写法都给出并说明适用场景；`rosidl_generate_interfaces` 生成的消息库怎么被 target 链接；`colcon build --cmake-args` 怎么传参；install 空间为什么长成 `install/lib` + `install/include` 那样。**⑤ 质量工具**：gtest 单元测试、clang-format / clang-tidy、GitHub Actions 跑 CI |
 | 代码演示 | 把 A05 的激光库做成**可安装的包**：`install` → 在 `/tmp/consumer` 里写一个独立工程 `find_package(laser_lib REQUIRED)` 并链接成功；再把同一个库包进一个 `ament_cmake` 功能包，用 `colcon build` 编一遍，对比两份 CMakeLists 的差异 |
 | 重点 | 「**`find_package` 找不到，99% 是对方没 `install(EXPORT)`，不是你的路径写错了**」——这一句能省掉学员无数小时 |
 | 页数 | 28 |
@@ -419,16 +419,17 @@ P4 把它变成能给别人用的库——**正好对应四个模块的抽象层
 
 ---
 
-## 六、技术基线（已确认）
+## 六、技术基线
 
 | 项 | 约定 | 说明 |
 |---|---|---|
-| 语言标准 | **C++17** | 全篇默认 `-std=c++17`；C++20 只讲 `concepts` 与 `<=>` 两个特性 |
-| 编译器 | **g++ 11** | Ubuntu 22.04 自带，命令统一用 `g++` |
-| 构建 | **CMake 3.22** + Make | 两段式：A05 讲最小子集，D17 讲依赖与导出；与 ROS2 Humble 的 `ament_cmake` 同源 |
-| 平台 | **Ubuntu 22.04 LTS** | 不覆盖 Windows / Visual Studio；需要 Windows 时走 WSL2，只作一句提示 |
+| 语言标准 | **C++17**（局部 C++20） | 默认 `-std=c++17`；仅 B10 的 `concepts`、D14 的 `concepts` 与 `<=>` 用 `-std=c++20`，示例页必须标注 |
+| 编译器 | **g++ 13** | Ubuntu 24.04 自带，命令统一用 `g++` |
+| 构建 | **CMake 3.28** + Make | 两段式：A05 讲最小子集，D17 讲依赖与导出；与 ROS2 Jazzy 的 `ament_cmake` 同源 |
+| 平台 | **Ubuntu 24.04 LTS** | 不覆盖 Windows / Visual Studio；需要 Windows 时走 WSL2，只作一句提示 |
 | 编辑器 | **VSCode** | C/C++ 扩展 + CMake Tools，不用 CLion |
-| ROS2 | **Humble Hawksbill** | 与 LearningROS2 一致 |
+| ROS2 | **Jazzy Jalisco** | 与 LearningROS2 一致 |
+| Python | 3.12 | 24.04 自带，与 LearningROS2 示例一致 |
 | 调试 | gdb + ASan/UBSan/TSan + valgrind | 图形化入口统一走 VSCode |
 | 测试 | GoogleTest | 第 17 讲引入 |
 | 代码风格 | Google C++ Style 简化版 | `clang-format` 统一，两空格缩进 |
@@ -436,7 +437,11 @@ P4 把它变成能给别人用的库——**正好对应四个模块的抽象层
 **统一编译参数**（全篇示例保持一致，避免学员照抄出错）：
 
 ```bash
+# 默认（绝大多数示例）
 g++ -std=c++17 -Wall -Wextra -O2 -g main.cpp -o main
+
+# 仅 B10 / D14 的 concepts 与 <=> 示例
+g++ -std=c++20 -Wall -Wextra -O2 -g main.cpp -o main
 ```
 
 ---
