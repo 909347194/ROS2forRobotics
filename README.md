@@ -18,7 +18,7 @@ ROS2 机器人开发课程资料库：课件（PPT）、示例代码与学习笔
 | 05 | 服务 Service 与参数 Parameter | 请求/响应模型、Service 编程、参数读写、同步通信的适用场景 | — |
 | 06 | 动作 Action 与 QoS | 长任务通信、反馈与取消、DDS 与 QoS 策略、三种通信对比 | — |
 | 07 | ROS2 开发工具链 | rviz2、rqt、TF2 坐标变换、ros2 bag 录制回放、launch 启动、日志调试 | — |
-| **08** | **机器人学基础：运动学** | 位姿与坐标系、自由度、正解与逆解；差速底盘正逆解与 ICR；四旋翼姿态与推力；落回 URDF / tf2 / 控制器 | [PPT](doc/LearningROS2/08-机器人学基础-运动学.pptx) |
+| **08** | **机器人学基础：运动学** | 位姿与坐标系、自由度、正解与逆解；差速底盘正逆解与 ICR；四旋翼姿态与推力；落回 URDF / tf2 / 控制器 | [PPT](docs/LearningROS2/08-机器人学基础-运动学.pptx) |
 | 09 | 机器人建模与仿真 | URDF/Xacro 建模、Gazebo/Ignition 仿真、传感器仿真、模型与 ROS2 集成 | — |
 | 10 | ROS2 编程进阶 | Python/C++ 客户端库差异、生命周期节点、组件 Component、多线程执行器、最佳实践 | — |
 | 11 | 移动机器人实战 | SLAM 建图、Nav2 导航、综合项目串联、从仿真到实机的路径 | — |
@@ -33,7 +33,7 @@ ROS2 机器人开发课程资料库：课件（PPT）、示例代码与学习笔
 ```
 ROS2forRobotics/
 ├── README.md
-└── doc/
+└── docs/
     └── LearningROS2/          # 各讲课件（PPT）
         └── 08-机器人学基础-运动学.pptx
 ```
