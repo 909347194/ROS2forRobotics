@@ -18,7 +18,7 @@
 - **目录**：一门课一个 `docs/Learning<主题>/`，课内文件平铺，不再分子目录
 - **命名**：课件 `讲次-主题.pptx`；该课的规划、大纲与制作规范放目录下的 `README.md`
 - **版式**：学术蓝单板（`#1E4FA8` 主色 / `#FFFFFF` 底），图形与公式一律用 PowerPoint 原生形状
-- **环境**：**Ubuntu 24.04 LTS + ROS2 Jazzy**（Python 3.12 / g++ 13 / CMake 3.28），各课 `README.md` 只写与本基线的差异
+- **环境**：**Ubuntu 24.04 LTS + ROS2 Jazzy**（Python 3.12 / g++ 13 / CMake 3.28），各课 `README.md` 只写与本基线的差异；写代码时的四条注意事项见 [附录 C](docs/LearningCPP/README.md#附录-c--jazzy-基线要点)
 
 ## 目录
 

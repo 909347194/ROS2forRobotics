@@ -674,3 +674,53 @@ docs/LearningCPP/
 
 **远程开发**：如果学员在 Windows 上，用 `Remote - SSH` 或 `WSL` 扩展连到 Ubuntu，
 VSCode 里的体验完全一致——这也是本课不单独讲 Windows 的原因。
+
+---
+
+## 附录 C · Jazzy 基线要点
+
+写课件与示例代码时对照这四条，其余 `rclcpp` / `rclpy` API 与旧版一致。
+
+### C.1 依赖写法：用导出 target
+
+```cmake
+find_package(rclcpp REQUIRED)
+find_package(std_msgs REQUIRED)
+
+add_executable(talker src/talker.cpp)
+target_link_libraries(talker PUBLIC
+  rclcpp::rclcpp
+  std_msgs::std_msgs)
+```
+
+`ament_target_dependencies(talker rclcpp std_msgs)` 仍能编过，但**不作为标准写法**；
+D17 讲它只是为了读懂存量代码，并说明「为什么换」。
+
+### C.2 仿真：Gazebo Harmonic
+
+| 用途 | 包名 / 命令 |
+|---|---|
+| 启动仿真 | `ros_gz_sim`（`gz sim`） |
+| 话题桥接 | `ros_gz_bridge`（`ros_gz_bridge parameter_bridge`） |
+| 资源路径 | `GZ_SIM_RESOURCE_PATH` |
+
+`ros_ign_*` 与 Gazebo Classic 的写法一律不用。这一条同时影响 LearningROS2 第 09 讲。
+
+### C.3 Python 包：`setup.cfg` + `pyproject.toml`
+
+`ament_python` 的入口写在 `setup.cfg`，不再以 `setup.py` 作默认示例：
+
+```ini
+[options.entry_points]
+console_scripts =
+    talker = my_pkg.talker:main
+```
+
+### C.4 编译参数
+
+```bash
+g++ -std=c++17 -Wall -Wextra -O2 -g main.cpp -o main   # 默认
+g++ -std=c++20 -Wall -Wextra -O2 -g main.cpp -o main   # 仅 concepts / <=>
+```
+
+用到 `-std=c++20` 的页（B10、D14），**页脚必须标出**，否则学员照抄报错。
