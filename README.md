@@ -1,56 +1,34 @@
 # ROS2 for Robotics
 
-ROS2 机器人开发课程资料库：课件（PPT）、示例代码与学习笔记。
+机器人开发课程资料库。一个主题一个课程目录，课件（PPT）、示例代码与学习笔记都在各自目录下。
 
-面向**零基础**起步，主线是「先建直觉 → 再算关系 → 最后落到 ROS2 工程」。
-示例平台覆盖 **扫地机器人 / 地面差速小车 / 低空四旋翼** 三类。
+## 课程
 
----
-
-## 课程大纲
-
-| 讲次 | 主题 | 核心内容 | 课件 |
+| 课程 | 目录 | 语言 | 内容 |
 |---|---|---|---|
-| 01 | Linux / Ubuntu 入门 | 为什么先学 Linux、发行版、Ubuntu 与 ROS2 版本对应、终端与 Shell、文件系统树、路径与文件操作、用户与权限、apt 包管理、环境变量与 `.bashrc` | — |
-| 02 | ROS2 概览与环境搭建 | ROS/ROS2 是什么、为什么用 ROS2（对比 ROS1、DDS）、版本与安装、发行版选择、第一个示例 | — |
-| 03 | ROS2 核心概念 | 节点 Node、包 Package、工作空间 Workspace、colcon 构建、执行模型、通信方式总览 | — |
-| 04 | 话题通信 Topic | 发布/订阅模型、消息类型、命令行调试、Publisher/Subscriber 编程、多节点通信 | — |
-| 05 | 服务 Service 与参数 Parameter | 请求/响应模型、Service 编程、参数读写、同步通信的适用场景 | — |
-| 06 | 动作 Action 与 QoS | 长任务通信、反馈与取消、DDS 与 QoS 策略、三种通信对比 | — |
-| 07 | ROS2 开发工具链 | rviz2、rqt、TF2 坐标变换、ros2 bag 录制回放、launch 启动、日志调试 | — |
-| **08** | **机器人学基础：运动学** | 位姿与坐标系、自由度、正解与逆解；差速底盘正逆解与 ICR；四旋翼姿态与推力；落回 URDF / tf2 / 控制器 | [PPT](docs/LearningROS2/08-机器人学基础-运动学.pptx) |
-| 09 | 机器人建模与仿真 | URDF/Xacro 建模、Gazebo/Ignition 仿真、传感器仿真、模型与 ROS2 集成 | — |
-| 10 | ROS2 编程进阶 | Python/C++ 客户端库差异、生命周期节点、组件 Component、多线程执行器、最佳实践 | — |
-| 11 | 移动机器人实战 | SLAM 建图、Nav2 导航、综合项目串联、从仿真到实机的路径 | — |
+| **LearningROS2** | [`docs/LearningROS2/`](docs/LearningROS2/) | Python | ROS2 概念主线：节点、通信、工具链、导航（11 讲） |
+| **LearningCPP** | [`docs/LearningCPP/`](docs/LearningCPP/) | C++ | 读懂并改写 ROS2 源码（24 讲 + 4 个实战项目） |
+| LearningLinux | `docs/LearningLinux/` | — | 规划中 |
+| LearningPython | `docs/LearningPython/` | — | 规划中 |
 
-> 第 08 讲插在「开发工具链」与「建模与仿真」之间：先讲清机器人自身的位姿关系，
-> 再用 URDF 把它描述出来，顺序上更顺。
+主线是 ROS2，其余课程作为支撑：**Linux 是环境，Python 是概念验证，C++ 是实现**。
 
----
+## 约定
 
-## 目录结构
+- **目录**：一门课一个 `docs/Learning<主题>/`，课内文件平铺，不再分子目录
+- **命名**：课件 `讲次-主题.pptx`；该课的规划、大纲与制作规范放目录下的 `README.md`
+- **版式**：学术蓝单板（`#1E4FA8` 主色 / `#FFFFFF` 底），图形与公式一律用 PowerPoint 原生形状
+- **环境**：统一基线（Ubuntu / ROS2 版本、编译器、工具链）在各课 `README.md` 里定，多套课保持一致
+
+## 目录
 
 ```
-ROS2forRobotics/
-├── README.md
-└── docs/
-    └── LearningROS2/          # 各讲课件（PPT）
-        └── 08-机器人学基础-运动学.pptx
+docs/
+├── LearningROS2/     ROS2 概念主线（Python）
+├── LearningCPP/      C++ 实现主线
+├── LearningLinux/    规划中
+└── LearningPython/   规划中
 ```
-
-课件命名规则：`讲次-主题.pptx`，方便按讲次排序。
-
----
-
-## 第 08 讲课件说明
-
-- **23 页**，学术蓝单板，全篇矢量图形与排版公式，不含习题。
-- 结构：`封面 / 目录 → PART 01 先建立直觉（零公式）→ PART 02 位姿怎么算 → PART 03 差速底盘 → PART 04 四旋翼 → PART 05 落到 ROS2`。
-- 前六页不出现任何公式，先把**位姿、坐标系、自由度、正解与逆解**四个词讲明白。
-- 每个公式都配对应图形，符号（L 轮距、r 轮半径、f 旋翼推力、l 臂长）在图上都有标注。
-- 全部图形与公式均为 **PowerPoint 原生形状**，可直接选中修改，换机器打开不会掉图。
-
----
 
 ## 许可
 
