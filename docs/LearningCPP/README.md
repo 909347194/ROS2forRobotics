@@ -35,15 +35,33 @@
 ```
 00 导读：这条路怎么走
 │
-├── 模块 A  入门        01–05   把 Python 的直觉翻译成 C++ 的语法
+├── 模块 A  入门        01–05   把 Python 的直觉翻译成 C++ 的语法（05 收尾带 CMake 最小子集）
 ├── 模块 B  核心        06–11   类、资源、多态、模板、STL —— C++ 真正的门槛
 ├── 模块 C  数据结构     12–13   手写环形缓冲、堆、哈希、图搜索
-├── 模块 D  现代与工程   14–17   现代特性、调试、并发、CMake
+├── 模块 D  现代与工程   14–17   现代特性、调试、并发、CMake 依赖与导出
 ├── 模块 E  ROS2 实战   18–21   rclcpp、动作、执行器、tf2 与插件
 └── 模块 F  进阶        22–23   Eigen 数学、性能与部署
 ```
 
 共 **24 讲**，每讲 14–30 页，按每讲 50 分钟设计。
+
+### CMake 为什么分两段讲
+
+CMake 如果只在第 17 讲出现，会有两个问题：前面 12 讲的多文件练习只能靠
+`g++ a.cpp b.cpp` 硬拼，学员不知道工程该怎么组织；等到第 17 讲再从头讲
+`add_executable`，又和 C++ 主线断开了——那时候大家已经会写类了，还在学
+「怎么把一个 cpp 编成可执行」，落差太大。
+
+所以拆成两段：
+
+| 阶段 | 位置 | 讲什么 | 目的 |
+|---|---|---|---|
+| **第一段** | **A05**（数组/vector 之后） | `add_executable`、`add_library`、`target_include_directories`、`target_link_libraries` 四个命令，外加 out-of-source 构建 | 从第 05 讲之后，**所有多文件练习都在 CMake 下完成**，学员一开始就形成「工程」的概念 |
+| **第二段** | **D17** | 依赖管理、`install`/`export`、自定义 `find_package` 包配置、与 `colcon`/`ament_cmake` 对接 | 不再讲基础，直接进「库怎么发布给别人用、ROS2 怎么找你的包」 |
+
+两段之间隔了 11 讲，但每讲都在用 CMake——第一段是**反复使用的工具**，
+第二段才解释这个工具背后的机制。这样第 18 讲读 `ament_cmake` 的
+CMakeLists 时，看到的是「熟悉的东西多了一层包装」，而不是一坨陌生语法。
 
 ---
 
@@ -53,7 +71,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 核心内容 | C++ 与 Python 的定位差异（编译型/静态类型/手动内存）；这门课的六段路；每段学完能做什么；工具链全景（VSCode → g++ → 链接器 → 可执行）；学习建议（一定要敲，不要只看） |
+| 核心内容 | C++ 与 Python 的定位差异（编译型/静态类型/手动内存）；这门课的六段路；每段学完能做什么；工具链全景（VSCode → g++ → CMake → 可执行）；学习建议（一定要敲，不要只看） |
 | 关键页 | 「同一段差速解算，Python 8 行 vs C++ 30 行」对照页 |
 | 页数 | 14 |
 | 产出 | 心里有一张地图，知道 23 讲各自解决什么 |
@@ -63,17 +81,19 @@
 ### 模块 A · 入门（01–05）
 
 把「会写 Python」的人拉到 C++ 的语法地面上。这一段**不碰类、不碰模板**，
-只求能读懂一段 50 行的 C++ 并改对。
+只求能读懂一段 50 行的 C++ 并改对；收尾时能用一份 `CMakeLists.txt`
+把多个文件编成一个工程——**这是后面 18 讲所有练习的地基**。
 
 #### A01 环境与第一个程序（Ubuntu + VSCode）
 
 | 项 | 内容 |
 |---|---|
-| 核心内容 | 为什么机器人领域用 C++；源码→预处理→编译→汇编→链接四步；`g++` 常用参数（`-std=c++17 -Wall -Wextra -O2 -g`）；最小 `CMakeLists.txt`；**VSCode 三件套配置**（`c_cpp_properties.json` 头文件路径、`tasks.json` 构建、`launch.json` 调试）；CMake Tools 插件用法；第一次断点 |
-| 代码演示 | `hello.cpp` 从命令行编译 → 改 CMake → 在 VSCode 里 F5 单步，看变量面板 |
+| 核心内容 | 为什么机器人领域用 C++；源码→预处理→编译→汇编→链接四步；`g++` 常用参数（`-std=c++17 -Wall -Wextra -O2 -g`）；**多文件怎么用 g++ 直接编译**（`g++ main.cpp pose.cpp -o app`，`-c` 生成 `.o` 再链接）；**VSCode 基础配置**（`c_cpp_properties.json` 的 `includePath`、`launch.json` 直接调试 g++ 产物）；第一次断点、看变量、看调用栈 |
+| 代码演示 | `hello.cpp` 命令行编译 → 拆成两个 cpp 用 `-c` 分别编再链接，看 `.o` 文件 → 在 VSCode 里 F5 单步 |
 | 重点 | **教怎么读编译错误**：从下往上读、看第一个 error、`note:` 才是真因 |
-| 页数 | 22 |
-| 坑 | 把「链接错误」当「编译错误」查半天；VSCode 报红但能编译（`includePath` 没配） |
+| 页数 | 20 |
+| 坑 | 把「链接错误」当「编译错误」查半天；VSCode 报红但能编译（`includePath` 没配）；改了头文件却没重编 `.o` |
+| 说明 | **本讲不引入 CMake**。先用最原始的方式把「编译—链接」这件事看透，CMake 留到 A05——那时学员手上已经有多个文件，才体会得到它解决什么问题 |
 
 #### A02 类型、变量与表达式
 
@@ -94,6 +114,7 @@
 | 重点 | **`const T&` 是默认选择**，这一条能省掉后面一半的性能问题 |
 | 页数 | 22 |
 | 坑 | 头文件里定义非 inline 函数 → 重复定义链接错误 |
+| 说明 | 本讲开始出现**多文件**（`.h` 放声明、`.cpp` 放定义），但仍用 `g++ main.cpp pose.cpp -o app` 直接编。让学员先看见「多个 cpp 一起编」这件事，A05 再交给 CMake 管 |
 
 #### A04 指针、引用与内存
 
@@ -105,15 +126,30 @@
 | 页数 | 24 |
 | 坑 | 返回局部变量的地址；`delete` 后继续用 |
 
-#### A05 数组、字符串与 vector
+#### A05 数组、字符串、vector 与 CMake 最小工程
+
+一讲两段：**PART 01 容器**（数据怎么装）+ **PART 02 CMake**（工程怎么组织）。
+这两件事放在一起是因为——容器一上量，代码自然就跨文件了，正好需要 CMake。
+
+**PART 01 · 数组、字符串与 vector**
 
 | 项 | 内容 |
 |---|---|
 | 核心内容 | C 数组与 `std::array`；`std::string` 与 `c_str()` 的边界；`std::vector` 的 size/capacity 与扩容代价；`reserve` 的意义；迭代器初识与 `begin/end`；`range-for` 的正确用法与「循环里改容器」的陷阱；二维数据的两种存法（`vector<vector<T>>` vs 一维 + 索引） |
 | 代码演示 | 读一帧 360 点激光，存进 vector，`reserve` 前后耗时对比，求最近障碍 |
 | 重点 | 「机器人里的数据几乎都是数组」，这一讲是后面所有消息类型的地基 |
-| 页数 | 24 |
 | 坑 | `vector` 扩容后旧指针/迭代器全部失效 |
+
+**PART 02 · CMake 最小必要子集（只讲四个命令）**
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 为什么需要构建系统（一条 `g++` 命令编 10 个文件已经不可维护）；`CMakeLists.txt` 的三行骨架（`cmake_minimum_required` / `project` / `add_executable`）；**四个命令**：`add_executable`、`add_library`、`target_include_directories`、`target_link_libraries`；`PRIVATE` / `PUBLIC` 的区别（先只讲「头文件要不要给下游看」这一层意思）；out-of-source 构建（`build/` 目录，为什么不能就地编）；`cmake -S . -B build && cmake --build build` 两条命令；VSCode 接上 CMake Tools（配置预设、选 target、F5 调试） |
+| 代码演示 | 把 PART 01 的激光代码拆成 `laser.h` + `laser.cpp` + `main.cpp`，先手写 CMakeLists 编通，再改成 `add_library(laser)` + `add_executable` 链接它 |
+| 重点 | **「CMake 不是文件列表，是 target 之间的关系」**——这句话第 17 讲还要回来说一次 |
+| 页数 | 30（容器 18 + CMake 12） |
+| 坑 | `target_include_directories` 写了相对路径但没写 `PUBLIC`，下游找不到头文件；就地 `cmake .` 把源码目录搞得全是缓存文件 |
+| 后续约定 | **从这一讲起，所有练习一律用 CMake 组织**，后面 18 讲不再出现裸 `g++ a.cpp b.cpp` 命令（除 A01/A03 的回顾） |
 
 ---
 
@@ -248,15 +284,21 @@ A* 的优先队列、点云的最近邻索引。这些用 STL 现成容器往往
 | 页数 | 28 |
 | 坑 | 加锁顺序不一致导致死锁；以为 `atomic` 能保护复合操作 |
 
-#### D17 CMake 与工程化
+#### D17 CMake 进阶：依赖、导出与 ament 对接
+
+> **本讲不讲 CMake 基础。** `add_executable` / `add_library` /
+> `target_include_directories` / `target_link_libraries` 四个命令在 A05 已经讲过，
+> 中间 11 讲的练习一直在用。这一讲只回答一个问题：
+> **「我写的库，怎么让别人的工程 `find_package` 到，怎么让 ROS2 认得？」**
 
 | 项 | 内容 |
 |---|---|
-| 核心内容 | CMake 的 target 模型（不是「文件列表」）；`target_include_directories` / `target_link_libraries` 的 `PUBLIC`/`PRIVATE`/`INTERFACE`；静态库与动态库；`find_package` 与 `pkg-config`；`install` 与 `export`；vcpkg / conan；gtest 写单元测试；clang-format / clang-tidy；**VSCode CMake Tools 的工作流**（配置预设、目标选择、一键调试）；GitHub Actions 跑 CI |
-| 代码演示 | 把 A05 的激光处理代码做成库 + 可执行 + 单测 + CI 徽章 |
-| 重点 | 这一讲学完，第 18 讲 `ament_cmake` 的 CMakeLists 就能直接看懂——两者是同一套东西 |
+| 核心内容 | **① 依赖怎么找进来**：`find_package` 的两种模式（Config 模式 vs Module 模式，`FindXXX.cmake` 是谁写的）；`pkg-config` 与 `CMAKE_PREFIX_PATH`；`FetchContent` 直接拉源码；vcpkg / conan 两种包管理器各管什么。**② 静态库与动态库**：`.a` 与 `.so` 的区别、`POSITION_INDEPENDENT_CODE`、符号可见性、链接顺序。**③ 把自己的库导出**：`install(TARGETS ... EXPORT ...)`、`install(EXPORT ...)`、`install(DIRECTORY include/ ...)`、生成 `xxxConfig.cmake` 与 `xxxConfigVersion.cmake`（`configure_package_config_file`）、namespace 命名，最后在**另一个工程里 `find_package(你的包)` 成功链接**。**④ 与 ROS2 对接**：`ament_cmake` 与纯 CMake 的关系（就是一层封装）；`ament_target_dependencies` 到底做了什么事；`rosidl_generate_interfaces` 生成的消息库怎么被 target 链接；`colcon build --cmake-args` 怎么传参；install 空间为什么长成 `install/lib` + `install/include` 那样。**⑤ 质量工具**：gtest 单元测试、clang-format / clang-tidy、GitHub Actions 跑 CI |
+| 代码演示 | 把 A05 的激光库做成**可安装的包**：`install` → 在 `/tmp/consumer` 里写一个独立工程 `find_package(laser_lib REQUIRED)` 并链接成功；再把同一个库包进一个 `ament_cmake` 功能包，用 `colcon build` 编一遍，对比两份 CMakeLists 的差异 |
+| 重点 | 「**`find_package` 找不到，99% 是对方没 `install(EXPORT)`，不是你的路径写错了**」——这一句能省掉学员无数小时 |
 | 页数 | 28 |
-| 坑 | 头文件路径写成绝对路径；`PRIVATE` 链接导致下游找不到符号 |
+| 坑 | 只 `install` 了库没 `install` 头文件；`Config.cmake` 里写死绝对路径，换机器就崩；`PRIVATE` 链接导致下游找不到符号；`colcon` 的 install 空间没 `source` 就 `find_package` 失败 |
+| 衔接 | 第 18 讲 `ament_cmake` 的 CMakeLists 在这里第一次被逐行拆开，第 19–21 讲的包都按本讲的规范组织 |
 
 ---
 
@@ -266,7 +308,7 @@ A* 的优先队列、点云的最近邻索引。这些用 STL 现成容器往往
 
 | 项 | 内容 |
 |---|---|
-| 核心内容 | 功能包结构（`ament_cmake` 的 CMakeLists 逐行解释）；`rclcpp::Node` 的继承写法；发布者/订阅者与回调；QoS 三策略（可靠性、历史、深度）；定时器；参数声明、读取与回调；日志宏；`launch` 启动与参数注入 |
+| 核心内容 | 功能包结构（`ament_cmake` 的 CMakeLists 逐行解释——D17 已经对比过纯 CMake 与 ament 的差异，这里看 ROS2 的具体版本）；`rclcpp::Node` 的继承写法；发布者/订阅者与回调；QoS 三策略（可靠性、历史、深度）；定时器；参数声明、读取与回调；日志宏；`launch` 启动与参数注入 |
 | 代码演示 | C++ 版 talker/listener，参数化发布频率，launch 文件一次拉起两个节点 |
 | 重点 | 「C++ 的 ROS2 代码 = 一个类 + 一堆 `create_xxx`」 |
 | 页数 | 30 |
@@ -334,12 +376,13 @@ A* 的优先队列、点云的最近邻索引。这些用 STL 现成容器往往
 
 | LearningCPP | 对应 LearningROS2 | 咬合点 |
 |---|---|---|
+| A05 CMake 最小工程 | 03 核心概念 | 工作空间里每个包就是一个 CMake 工程 |
 | B06–B09 类与多态 | 03 核心概念 | 节点就是一个类 |
 | B11 STL 与回调 | 04 话题通信 | 回调函数与消息容器 |
 | C12 环形缓冲 | 04 话题通信 | 传感器数据的滑动窗口 |
 | C13 图搜索 | 11 移动机器人实战 | Nav2 的代价地图与 A* |
 | D16 并发 | 06 动作与 QoS / 10 编程进阶 | 执行器与回调组 |
-| D17 CMake | 03 工作空间 / 09 建模 | `ament_cmake` 与 `colcon` |
+| D17 CMake 导出与 ament | 03 工作空间 / 09 建模 | `ament_cmake` 就是 CMake + 一层约定 |
 | E18–E21 | 04–07、11 实战 | rclcpp 全部 |
 | F22 Eigen | 08 运动学 | 4×4 矩阵真正算起来 |
 
@@ -357,7 +400,7 @@ A* 的优先队列、点云的最近邻索引。这些用 STL 现成容器往往
 |---|---|---|
 | 语言标准 | **C++17** | 全篇默认 `-std=c++17`；C++20 只讲 `concepts` 与 `<=>` 两个特性 |
 | 编译器 | **g++ 11** | Ubuntu 22.04 自带，命令统一用 `g++` |
-| 构建 | **CMake 3.22** + Make | 与 ROS2 Humble 的 `ament_cmake` 同源 |
+| 构建 | **CMake 3.22** + Make | 两段式：A05 讲最小子集，D17 讲依赖与导出；与 ROS2 Humble 的 `ament_cmake` 同源 |
 | 平台 | **Ubuntu 22.04 LTS** | 不覆盖 Windows / Visual Studio；需要 Windows 时走 WSL2，只作一句提示 |
 | 编辑器 | **VSCode** | C/C++ 扩展 + CMake Tools，不用 CLion |
 | ROS2 | **Humble Hawksbill** | 与 LearningROS2 一致 |
@@ -431,6 +474,8 @@ xx  下一讲预告
 | 栅格与 A* 搜索过程 | 13 | 20×20 栅格，open/closed 集合着色 |
 | 执行器与回调组 | 20 | 线程池 → 队列 → 回调组 |
 | 编译链接四步 | 01 | 源文件 → .o → .so → 可执行 |
+| CMake target 依赖图 | 05、17 | 库 target 与可执行 target 的箭头；17 再加一层「导出 → 被 find_package」 |
+| `install` 空间布局 | 17 | `install/lib` / `include` / `share` 三块，与 ROS2 install 空间对照 |
 
 这些图沿用 `tools/figlib.py` 的 line/rect/circle/arrow/arc 生成，保持原生形状。
 
@@ -438,10 +483,10 @@ xx  下一讲预告
 
 | 批次 | 讲次 | 说明 |
 |---|---|---|
-| 第一批 | 00–05 | 入门，先验证代码页版式与 `code2dsl.py` |
+| 第一批 | 00–05 | 入门。先验证代码页版式与 `code2dsl.py`；05 含 CMake 最小工程，要顺带定下「工程目录模板」，后面 18 讲都照它摆 |
 | 第二批 | 06–11 | 核心，页数最多，需要内存图 / 虚表图 / 所有权图 |
 | 第三批 | 12–13 | 数据结构，需要环形缓冲图与 A* 搜索过程图 |
-| 第四批 | 14–17 | 工程，需要终端风格的构建输出与调试截图 |
+| 第四批 | 14–17 | 工程，需要终端风格的构建输出与调试截图；17 要演示「导出 → 另一个工程 find_package」的完整两条命令 |
 | 第五批 | 18–21 | ROS2，与 LearningROS2 交叉引用 |
 | 第六批 | 22–23 | 进阶，性能对比图 |
 
@@ -459,7 +504,7 @@ docs/LearningCPP/
 ├── 02-类型变量与表达式.pptx
 ├── 03-流程控制与函数.pptx
 ├── 04-指针引用与内存.pptx
-├── 05-数组字符串与vector.pptx
+├── 05-数组字符串vector与CMake.pptx
 ├── 06-类与对象.pptx
 ├── 07-构造析构与RAII.pptx
 ├── 08-拷贝移动与智能指针.pptx
@@ -471,7 +516,7 @@ docs/LearningCPP/
 ├── 14-现代C++特性.pptx
 ├── 15-异常错误处理与调试.pptx
 ├── 16-并发与多线程.pptx
-├── 17-CMake与工程化.pptx
+├── 17-CMake依赖导出与ament.pptx
 ├── 18-rclcpp基础.pptx
 ├── 19-服务动作与生命周期.pptx
 ├── 20-执行器回调组与实时性.pptx
@@ -484,19 +529,32 @@ docs/LearningCPP/
 
 ---
 
-## 附录 A · VSCode 配置清单（A01 讲配套）
+## 附录 A · VSCode 配置清单（A01 / A05 两段）
 
-学员环境统一按这套配，后面所有讲的演示都基于它：
+学员环境统一按这套配，后面所有讲的演示都基于它。**配置分两步接**，
+与 CMake 的两段引入同步：
+
+**第一步 · A01 讲配完（此时还没有 CMake）**
 
 | 文件 / 插件 | 作用 |
 |---|---|
 | `C/C++`（ms-vscode.cpptools） | 语法高亮、跳转、`c_cpp_properties.json` 的 `includePath` |
-| `CMake Tools`（ms-vscode.cmake-tools） | 配置预设、选目标、一键构建与调试 |
 | `CodeLLDB` 或 `cppdbg` | 调试后端，Ubuntu 上用 `cppdbg` 即可 |
 | `.vscode/c_cpp_properties.json` | 头文件搜索路径、`cStandard`/`cppStandard` 设为 `c++17` |
-| `.vscode/tasks.json` | `Ctrl+Shift+B` 触发 CMake 构建 |
-| `.vscode/launch.json` | F5 启动调试，`program` 指向 `build/` 下的可执行 |
+| `.vscode/launch.json` | F5 调试，`program` 直接指向 `g++` 编出来的可执行文件 |
 | `.vscode/settings.json` | `clang-format` 保存时自动格式化 |
+
+**第二步 · A05 讲加装（引入 CMake 之后）**
+
+| 文件 / 插件 | 作用 |
+|---|---|
+| `CMake Tools`（ms-vscode.cmake-tools） | 配置预设、选 target、一键构建 |
+| `.vscode/tasks.json` | `Ctrl+Shift+B` 触发 CMake 构建 |
+| `launch.json` 的 `program` | 改指 `build/` 下的可执行（路径随 target 变） |
+
+> 这样安排的好处：A01 先把「编译产物在哪、调试器怎么挂上去」讲透，
+> 学员知道 F5 背后到底发生了什么；A05 换 CMake 时，只是把 `program` 的
+> 路径从 `./hello` 换成 `build/hello`，不是重新学一套东西。
 
 **远程开发**：如果学员在 Windows 上，用 `Remote - SSH` 或 `WSL` 扩展连到 Ubuntu，
 VSCode 里的体验完全一致——这也是本课不单独讲 Windows 的原因。
