@@ -6,7 +6,7 @@
 
 | 课程 | 目录 | 语言 | 内容 |
 |---|---|---|---|
-| **LearningROS2** | [`docs/LearningROS2/`](docs/LearningROS2/) | Python | ROS2 概念主线：节点、通信、工具链、导航（11 讲） |
+| **LearningROS2** | [`docs/LearningROS2/`](docs/LearningROS2/) | Python | ROS2 概念主线：节点、通信、工具链、建模与三个实战（13 份课件 · 319 页） |
 | **LearningCPP** | [`docs/LearningCPP/`](docs/LearningCPP/) | C++ | 读懂并改写 ROS2 源码（24 讲 + 4 个实战项目） |
 | LearningLinux | `docs/LearningLinux/` | — | 规划中 |
 | LearningPython | `docs/LearningPython/` | — | 规划中 |
