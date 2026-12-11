@@ -312,10 +312,22 @@ KIND_COLOR = {"kw":C["kw"], "type":C["type"], "num":C["num"], "str":C["str"],
               "comment":C["comment"], "ws":C["code_ws"], "txt":C["code_txt"],
               "op":C["kw"]}
 
+# 浅色代码主题（浅底深字，避免大面积黑底）：与 README 7.3 示例色值一致
+KIND_COLOR_LIGHT = {"kw":"1E4FA8", "type":"0F766E", "num":"7C3AED",
+                    "str":"B45309", "comment":"8B97A8", "ws":"C7CFDA",
+                    "txt":"1A2230", "op":"1E4FA8"}
 
-def code_block(s, x, y, w, h, code, size=10.5, gutter=True, highlight=None):
-    """深色代码框，按 token 着色。highlight: 需高亮的行号集合（1-based），加左侧黄条。"""
-    rect(s, x, y, w, h, fill=C["code_bg"], radius=False)
+
+def code_block(s, x, y, w, h, code, size=10.5, gutter=True, highlight=None,
+               theme="dark"):
+    """代码框，按 token 着色。theme='dark' 深底浅字（默认）/ 'light' 浅底深字。
+    highlight: 需高亮的行号集合（1-based），加左侧竖条。"""
+    light = theme == "light"
+    bg = "F5F7FA" if light else C["code_bg"]
+    cmap = KIND_COLOR_LIGHT if light else KIND_COLOR
+    gutter_col = "9AA5B1" if light else "5A6675"
+    accent = C["amber2"] if light else C["amber"]
+    rect(s, x, y, w, h, fill=bg, line=C["line"] if light else None, radius=False)
     lines = code.split("\n")
     tb = s.shapes.add_textbox(Inches(x + 0.16), Inches(y + 0.10),
                               Inches(w - 0.3), Inches(h - 0.16))
@@ -329,21 +341,21 @@ def code_block(s, x, y, w, h, code, size=10.5, gutter=True, highlight=None):
         if gutter:
             r = p.add_run(); r.text = f"{li+1:>2} "
             r.font.name = MONO; r.font.size = Pt(size - 1.2)
-            r.font.color.rgb = _rgb("5A6675")
+            r.font.color.rgb = _rgb(gutter_col)
         for tok, kind in _tokenize(line):
             if kind == "nl": continue
             r = p.add_run(); r.text = tok
             r.font.name = MONO; r.font.size = Pt(size)
-            r.font.color.rgb = _rgb(KIND_COLOR[kind])
+            r.font.color.rgb = _rgb(cmap[kind])
         if highlight and (li + 1) in highlight:
             r = p.add_run(); r.text = "  ◀"
             r.font.name = FONT; r.font.size = Pt(size - 1)
-            r.font.color.rgb = _rgb(C["amber"])
+            r.font.color.rgb = _rgb(accent)
     if highlight:
         for ln in highlight:
             if 1 <= ln <= len(lines):
                 ly = y + 0.10 + (ln - 1) * (size * 1.02 / 72)
-                rect(s, x, ly - 0.02, 0.05, size * 1.15 / 72, fill=C["amber"])
+                rect(s, x, ly - 0.02, 0.05, size * 1.15 / 72, fill=accent)
     return tb
 
 
@@ -572,3 +584,106 @@ def add_svg(s, svg_path, x, y, w, h=None, scale=4, png_path=None):
         return s.shapes.add_picture(target, Inches(x), Inches(y), width=Inches(w))
     return s.shapes.add_picture(target, Inches(x), Inches(y),
                                 width=Inches(w), height=Inches(h))
+
+
+# ---------- B07 专用：构造析构时序 / 文件流状态机（轻形式页眉）----------
+def dtor_timeline(s, y, rows, x=0.62, w=12.08, row_h=1.25):
+    """三条退出路径的构造/析构时间轴。rows: [(场景名, 事件序列[(文字,色)], 结论色), ...]"""
+    for i, (name, events, col) in enumerate(rows):
+        ry = y + i * row_h
+        rect(s, x, ry, w, row_h - 0.13, fill=C["card_bg"], radius=True)
+        rect(s, x, ry, 0.08, row_h - 0.13, fill=col)
+        text(s, x + 0.22, ry + 0.10, 2.55, 0.30, name, size=13.5, color=col, bold=True)
+        # 事件卡片横向排列
+        cx = x + 2.90
+        for label, tone in events:
+            fill = {"ctor": C["callout_bg"], "body": "FFFFFF", "dtor": "FFF1E3"}.get(tone, C["card_bg"])
+            tc = {"ctor": C["blue"], "body": C["ink"], "dtor": C["note_ink"]}.get(tone, C["ink"])
+            rect(s, cx, ry + 0.28, 1.62, 0.52, fill=fill, line=C["line"], radius=True)
+            text(s, cx + 0.06, ry + 0.40, 1.50, 0.28, label, size=10.5, color=tc,
+                 bold=(tone == "dtor"), align=PP_ALIGN.CENTER)
+            cx += 1.72
+    return y + len(rows) * row_h
+
+
+def stream_state_machine(s, x, y, w, h=3.6):
+    """文件流四态 good/eof/fail/bad 与迁移。"""
+    states = [("good", "可读写", C["blue"]), ("eof", "读到末尾", C["amber2"]),
+              ("fail", "操作失败", "C05621"), ("bad", "流损坏", "8B1A1A")]
+    sw = (w - 0.30 * 3) / 4
+    for i, (name, desc, col) in enumerate(states):
+        sx = x + i * (sw + 0.30)
+        rect(s, sx, y, sw, 1.15, fill=C["card_bg"], line=col, radius=True, line_w=1.4)
+        text(s, sx + 0.10, y + 0.20, sw - 0.20, 0.34, name, size=18, color=col,
+             bold=True, align=PP_ALIGN.CENTER)
+        text(s, sx + 0.10, y + 0.62, sw - 0.20, 0.28, desc, size=11, color=C["gray"],
+             align=PP_ALIGN.CENTER)
+        if i < 3:
+            text(s, sx + sw + 0.02, y + 0.38, 0.28, 0.34, "→", size=16, color=C["gray"],
+                 align=PP_ALIGN.CENTER)
+    text(s, x + 0.10, y + 1.45, w - 0.2, 0.34, "典型迁移（本机 g++ 实测，istringstream \"42 7\"）：",
+         size=12.75, color=C["ink"], bold=True)
+    rect(s, x + 0.10, y + 1.88, w - 0.2, h - 1.98, fill=C["callout_bg"], radius=True)
+    text(s, x + 0.30, y + 2.04, w - 0.6, h - 2.2,
+         "读 42 → good=1, eof=0, fail=0\n"
+         "读 7（末尾）→ good=0, eof=1, fail=0\n"
+         "再读一次（越界）→ good=0, eof=1, fail=1\n"
+         "打开文件失败 → fail=1（good=0）",
+         size=12, color=C["ink"], line_spacing=1.30)
+    return s
+
+
+def cover_contents(prs, num, title, tagline, parts):
+    """封面 + 目录合一页（新规范）：讲次/标题/定位 + 4-5 个部分，直接进正文。"""
+    s = blank(prs)
+    rect(s, 0, 0, W, 0.16, fill=C["blue"])
+    text(s, 0.72, 0.55, 11.9, 0.34, f"MODULE B · 核心 · {num}", size=13, color=C["blue"], bold=True)
+    text(s, 0.70, 1.00, 11.9, 1.0, title, size=38, color=C["navy"], bold=True)
+    text(s, 0.72, 2.05, 11.9, 0.5, tagline, size=15, color=C["gray"])
+    text(s, 0.72, 2.92, 4.0, 0.32, "本讲目录", size=14, color=C["blue"], bold=True)
+    for i, (t, sub) in enumerate(parts):
+        y = 3.42 + i * 0.72
+        rect(s, 0.72, y, 0.52, 0.52, fill=C["blue"], radius=True)
+        text(s, 0.72, y + 0.06, 0.52, 0.34, f"{i+1:02d}", size=13, color=C["white"],
+             bold=True, align=PP_ALIGN.CENTER)
+        text(s, 1.45, y - 0.01, 6.2, 0.36, t, size=15, color=C["ink"], bold=True)
+        text(s, 1.45, y + 0.33, 10.8, 0.28, sub, size=11, color=C["gray"])
+    return s
+
+
+def body_head(s, chapter, title, keypage=False):
+    """正文页页眉：本讲 · 当前标题（新规范要求每页标注所属标题）。"""
+    if keypage:
+        keypage_bg(s)
+    rect(s, 0, 0, W, 0.06, fill=C["blue"])
+    text(s, 0.62, 0.22, 12.0, 0.26, f"07 · {chapter}", size=11, color=C["blue"], bold=True)
+    text(s, 0.62, 0.55, 12.08, 0.52, title, size=23, color=C["navy"], bold=True)
+    return 1.18
+
+
+# ---------- 新规范收尾：在已 body_head 的页面上画内容区（页眉已由 body_head 负责）----------
+def pitfalls_list(s, y, items):
+    """画「常见错误清单」内容区。items: [(坑, 说明), ...]，返回底部 y。"""
+    for t, d in items:
+        rect(s, 0.62, y, 12.08, 0.82, fill=C["card_bg"], radius=True)
+        rect(s, 0.77, y + 0.14, 0.30, 0.30, fill=C["amber2"], radius=True)
+        text(s, 0.77, y + 0.16, 0.30, 0.24, "!", size=12, color=C["white"],
+             bold=True, align=PP_ALIGN.CENTER)
+        text(s, 1.19, y + 0.12, 11.38, 0.26, t, size=13.5, color=C["ink"], bold=True)
+        text(s, 1.19, y + 0.40, 11.38, 0.30, d, size=12, color=C["gray"])
+        y += 0.95
+    return y
+
+
+def tasks_list(s, y, items, note):
+    """画「动手任务」内容区。items: [(任务名, 要求), ...]，返回底部 y。"""
+    h = 2.05 if len(items) == 2 else 2.5
+    for i, (t, body) in enumerate(items):
+        rect(s, 0.67, y, 12.08, h, fill=C["card_bg"], radius=True)
+        rect(s, 0.67, y, 12.08, h, fill=None, line=C["line"], radius=True)
+        text(s, 0.90, y + 0.20, 11.58, 0.30, f"任务 {i+1} · {t}", size=14.25,
+             color=C["blue"], bold=True)
+        text(s, 0.90, y + 0.62, 11.58, h - 0.9, body, size=12.75, color=C["ink"])
+        y += h + 0.18
+    text(s, 0.67, y + 0.02, 12.08, 0.34, note, size=11.25, color=C["gray_foot"])
+    return y
