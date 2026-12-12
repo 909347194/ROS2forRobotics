@@ -633,11 +633,11 @@ def stream_state_machine(s, x, y, w, h=3.6):
     return s
 
 
-def cover_contents(prs, num, title, tagline, parts):
+def cover_contents(prs, num, title, tagline, parts, module="MODULE B · 核心"):
     """封面 + 目录合一页（新规范）：讲次/标题/定位 + 4-5 个部分，直接进正文。"""
     s = blank(prs)
     rect(s, 0, 0, W, 0.16, fill=C["blue"])
-    text(s, 0.72, 0.55, 11.9, 0.34, f"MODULE B · 核心 · {num}", size=13, color=C["blue"], bold=True)
+    text(s, 0.72, 0.55, 11.9, 0.34, f"{module} · {num}", size=13, color=C["blue"], bold=True)
     text(s, 0.70, 1.00, 11.9, 1.0, title, size=38, color=C["navy"], bold=True)
     text(s, 0.72, 2.05, 11.9, 0.5, tagline, size=15, color=C["gray"])
     text(s, 0.72, 2.92, 4.0, 0.32, "本讲目录", size=14, color=C["blue"], bold=True)
@@ -651,12 +651,12 @@ def cover_contents(prs, num, title, tagline, parts):
     return s
 
 
-def body_head(s, chapter, title, keypage=False):
+def body_head(s, chapter, title, keypage=False, lecture="07"):
     """正文页页眉：本讲 · 当前标题（新规范要求每页标注所属标题）。"""
     if keypage:
         keypage_bg(s)
     rect(s, 0, 0, W, 0.06, fill=C["blue"])
-    text(s, 0.62, 0.22, 12.0, 0.26, f"07 · {chapter}", size=11, color=C["blue"], bold=True)
+    text(s, 0.62, 0.22, 12.0, 0.26, f"{lecture} · {chapter}", size=11, color=C["blue"], bold=True)
     text(s, 0.62, 0.55, 12.08, 0.52, title, size=23, color=C["navy"], bold=True)
     return 1.18
 
@@ -687,3 +687,51 @@ def tasks_list(s, y, items, note):
         y += h + 0.18
     text(s, 0.67, y + 0.02, 12.08, 0.34, note, size=11.25, color=C["gray_foot"])
     return y
+
+
+# ---------- D14 专用：C++ 标准演进时间轴 ----------
+def standard_timeline(s, x, y, w, items, h=2.9):
+    """C++ 标准演进时间轴。items: [(版本, 年份, 关键词, 色), ...]"""
+    n = len(items)
+    gap = 0.18
+    cw = (w - gap * (n - 1)) / n
+    # 主轴线
+    rect(s, x, y + 0.42, w, 0.035, fill=C["line"])
+    for i, (ver, year, kw, col) in enumerate(items):
+        cx = x + i * (cw + gap)
+        # 年份在上
+        text(s, cx, y + 0.02, cw, 0.30, year, size=13, color=C["gray"], bold=True,
+             align=PP_ALIGN.CENTER)
+        # 圆点
+        rect(s, cx + cw / 2 - 0.09, y + 0.36, 0.18, 0.18, fill=col, radius=True)
+        # 版本卡片
+        rect(s, cx, y + 0.72, cw, h - 0.72, fill=C["card_bg"], radius=True)
+        rect(s, cx, y + 0.72, cw, 0.07, fill=col)
+        text(s, cx + 0.08, y + 0.90, cw - 0.16, 0.36, ver, size=17, color=col,
+             bold=True, align=PP_ALIGN.CENTER)
+        text(s, cx + 0.10, y + 1.32, cw - 0.20, h - 1.42, kw, size=10.5,
+             color=C["ink"], line_spacing=1.25, align=PP_ALIGN.CENTER)
+    return y + h
+
+
+def feature_two_col(s, y, left_title, left_items, right_title, right_items,
+                    x=0.62, w=12.08, col="blue"):
+    """左『该用』右『别用』的双栏对照卡片。返回底部 y。"""
+    cw = w / 2 - 0.12
+    for i, (title, items, tone, tcol) in enumerate([
+            (left_title, left_items, "EDF7EF", "1B7A3D"),
+            (right_title, right_items, "FFF1F0", "C05621")]):
+        cx = x + i * (cw + 0.24)
+        rect(s, cx, y, cw, 3.1, fill=C["card_bg"], radius=True)
+        rect(s, cx, y, cw, 0.06, fill=tcol)
+        text(s, cx + 0.24, y + 0.18, cw - 0.48, 0.32, title, size=14, color=tcol, bold=True)
+        paras(s, cx + 0.24, y + 0.62, cw - 0.48, 2.35, items, size=11.5,
+              color=C["ink"], gap=6)
+    return y + 3.1
+
+
+# ---------- 页脚：C++ 标准标注（README 硬要求：C++20 页必须标）----------
+def std_note(s, label="本页代码需 -std=c++20 编译", color=None):
+    """右下角页脚标注编译标准。"""
+    text(s, 8.0, 7.12, 4.7, 0.26, label, size=9.5,
+         color=color or C["amber2"], bold=True, align=PP_ALIGN.RIGHT)
