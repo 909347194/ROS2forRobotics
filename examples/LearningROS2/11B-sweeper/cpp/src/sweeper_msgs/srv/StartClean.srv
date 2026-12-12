@@ -1,0 +1,5 @@
+# 启动一次清扫任务
+string zone_id
+---
+bool accepted
+string message

@@ -308,6 +308,60 @@ def _tokenize(code):
     return out
 
 
+# Python 关键字 / 内建（与 C++ 分开，避免污染 C++ 着色）
+KW_PY = {"def", "class", "import", "from", "as", "return", "if", "else",
+         "elif", "for", "while", "in", "not", "and", "or", "is", "None",
+         "True", "False", "lambda", "with", "try", "except", "finally",
+         "raise", "yield", "pass", "break", "continue", "global", "self"}
+TYPE_HINT_PY = {"print", "len", "str", "int", "float", "list", "dict",
+                "super", "range", "enumerate", "zip", "isinstance", "open"}
+
+
+def _tokenize_py(code):
+    """Python 版 tokenizer：# 注释、f-string 前缀、Python 关键字。"""
+    out = []
+    i, n = 0, len(code)
+    while i < n:
+        c = code[i]
+        if c == "\n":
+            out.append(("\n", "nl")); i += 1
+        elif c in " \t":
+            j = i
+            while j < n and code[j] in " \t": j += 1
+            out.append((code[i:j], "ws")); i = j
+        elif c == "#":
+            j = code.find("\n", i); j = n if j < 0 else j
+            out.append((code[i:j], "comment")); i = j
+        elif code.startswith(("'''", '"""'), i):
+            q = code[i:i+3]; j = code.find(q, i+3); j = n if j < 0 else j+3
+            out.append((code[i:j], "str")); i = j
+        elif c in "\"'":
+            j = i + 1
+            while j < n:
+                if code[j] == "\\": j += 2; continue
+                if code[j] == c: j += 1; break
+                j += 1
+            out.append((code[i:j], "str")); i = j
+        elif c.isdigit():
+            j = i
+            while j < n and (code[j].isalnum() or code[j] in "._"): j += 1
+            out.append((code[i:j], "num")); i = j
+        elif c.isalpha() or c == "_":
+            j = i
+            while j < n and (code[j].isalnum() or code[j] == "_"): j += 1
+            w = code[i:j]
+            if w in KW_PY: k = "kw"
+            elif w in TYPE_HINT_PY or (j < n and code[j] == "("): k = "type"
+            else: k = "txt"
+            out.append((w, k)); i = j
+        else:
+            j = i
+            while j < n and code[j] in "+-*/%=<>!&|^~?:;,()[]{}.@": j += 1
+            if j == i: j = i + 1
+            out.append((code[i:j], "op")); i = j
+    return out
+
+
 KIND_COLOR = {"kw":C["kw"], "type":C["type"], "num":C["num"], "str":C["str"],
               "comment":C["comment"], "ws":C["code_ws"], "txt":C["code_txt"],
               "op":C["kw"]}
@@ -319,10 +373,12 @@ KIND_COLOR_LIGHT = {"kw":"1E4FA8", "type":"0F766E", "num":"7C3AED",
 
 
 def code_block(s, x, y, w, h, code, size=10.5, gutter=True, highlight=None,
-               theme="dark", line_pt=None):
+               theme="dark", line_pt=None, lang="cpp"):
     """代码框，按 token 着色。theme='dark' 深底浅字（默认）/ 'light' 浅底深字。
     highlight: 需高亮的行号集合（1-based），加左侧竖条。
-    line_pt: 给定则按精确磅值设行距（跨平台可预测），行高 = line_pt/72 英寸。"""
+    line_pt: 给定则按精确磅值设行距（跨平台可预测），行高 = line_pt/72 英寸。
+    lang: 'cpp'（默认）/ 'py'（Python tokenizer，识别 # 注释与 Python 关键字）。"""
+    tok_fn = _tokenize_py if lang == "py" else _tokenize
     light = theme == "light"
     bg = "F5F7FA" if light else C["code_bg"]
     cmap = KIND_COLOR_LIGHT if light else KIND_COLOR
@@ -343,7 +399,7 @@ def code_block(s, x, y, w, h, code, size=10.5, gutter=True, highlight=None,
             r = p.add_run(); r.text = f"{li+1:>2} "
             r.font.name = MONO; r.font.size = Pt(size - 1.2)
             r.font.color.rgb = _rgb(gutter_col)
-        for tok, kind in _tokenize(line):
+        for tok, kind in tok_fn(line):
             if kind == "nl": continue
             r = p.add_run(); r.text = tok
             r.font.name = MONO; r.font.size = Pt(size)

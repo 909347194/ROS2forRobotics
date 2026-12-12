@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>sweeper_bringup</name>
+  <version>1.0.0</version>
+  <description>Top-level launch that brings up simulation, navigation and visualization</description>
+  <maintainer email="dev@example.com">ROS2 Course</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>sweeper_sim</exec_depend>
+  <exec_depend>sweeper_navigation</exec_depend>
+  <exec_depend>sweeper_description</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

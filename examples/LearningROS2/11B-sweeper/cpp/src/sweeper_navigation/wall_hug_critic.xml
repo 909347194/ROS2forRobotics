@@ -1,0 +1,7 @@
+<library path="sweeper_navigation">
+  <class name="sweeper_navigation::WallHugCritic"
+         type="sweeper_navigation::WallHugCritic"
+         base_class_type="dwb_core::TrajectoryCritic">
+    <description>Wall-hugging DWB critic for the sweeper robot</description>
+  </class>
+</library>
