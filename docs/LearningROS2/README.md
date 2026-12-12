@@ -11,7 +11,7 @@
 
 ## 课程大纲
 
-11 讲 + 3 个实战分册，共 13 份课件、324 页。
+11 讲 + 3 个实战分册，共 13 份课件、326 页。
 
 | 讲次 | 主题 | 核心内容 | 页数 | 课件 |
 |---|---|---|---|---|
@@ -26,7 +26,7 @@
 | 09 | 机器人建模与仿真 | URDF/Xacro 建模、Gazebo Harmonic 仿真（`ros_gz_sim` / `ros_gz_bridge`）、传感器仿真、模型与 ROS2 集成 | 28 | [PPT](09-机器人建模与仿真.pptx) |
 | 10 | ROS2 编程进阶 | Python/C++ 客户端库差异、生命周期节点、组件 Component、多线程执行器、最佳实践 | 28 | [PPT](10-ROS2编程进阶.pptx) |
 | **11A** | 实战：系统集成全景 | 从零搭一个多节点系统、launch 组织、参数与配置分层、调试与部署 | 22 | [PPT](11A-系统集成全景.pptx) |
-| **11B** | 实战：扫地机器人 DWA | 差速底盘上的 DWA 局部规划；**Python 主线 + C++ 对照两套可运行工程**，从环境/目录/节点/launch 到编译运行；新增**概念呼应**专题回扣第 03–10 讲，已在真实 Jazzy 上验证 | 54 | [PPT](11B-扫地机器人DWA.pptx) · [工程](../examples/LearningROS2/11B-sweeper/) |
+| **11B** | 实战：扫地机器人 DWA | 差速底盘上的 DWA 局部规划；**Python 主线 + C++ 对照两套可运行工程**，从环境/目录/节点/launch 到编译运行；新增**概念呼应**专题回扣第 03–10 讲、**参考资料分析**（6 个真实开源项目 + 全覆盖路径规划横评），已在真实 Jazzy 上验证 | 56 | [PPT](11B-扫地机器人DWA.pptx) · [工程](../examples/LearningROS2/11B-sweeper/) |
 | **11C** | 实战：低空无人机 RRT | 四旋翼上的 RRT 全局规划，构型空间、采样与碰撞检测 | 26 | [PPT](11C-低空无人机RRT.pptx) |
 
 > 第 08 讲插在「开发工具链」与「建模与仿真」之间：先讲清机器人自身的位姿关系，
@@ -48,7 +48,7 @@
 
 ## 第 11B 讲课件说明（详细版）
 
-- **54 页**，同一册内 **Python 主线在前、C++ 对照在后**；页数不限，按「详细到能照着做」展开。
+- **56 页**，同一册内 **Python 主线在前、C++ 对照在后**；页数不限，按「详细到能照着做」展开。
 - 前半 Python：环境安装（apt / rosdep / source）→ 五个功能包目录 → 每个节点逐行代码 →
   三个 launch → colcon 编译 → 一键启动 → 实测数据流 → 调试与调参。
 - 后半 C++：为什么必须有 C++（pluginlib 插件只认 C++）→ 一一对应的三个节点 →
@@ -57,6 +57,10 @@
   概念地图（03–10 讲）、通信方式呼应（话题/服务/参数/动作/QoS ↔ 04/05/06 讲）、
   工具链呼应（CLI/rqt/rviz/bag/TF/launch ↔ 07 讲）、运动学与建模呼应（08/09 讲）、
   编程进阶呼应（10 讲 + LearningCPP 18/19/20）。每页配讲者备注，逐条提示「回扣第 X 讲」。
+- **参考资料分析（2 页，收尾最后）**：检索并分析 6 个真实开源项目——fishros/ros2bookcode（与本讲同构的 ROS2 巡检）、
+  li-haojia/Clean-robot-turtlebot3、OOMWOO、bluuueheart/SweepRobot、nobleo/full_coverage_path_planner、
+  ethz-asl/polygon_coverage_planning；一页项目一览、一页全覆盖路径规划四路线横评（栅格 S 型 / Boustrophedon /
+  回溯螺旋 BSA / GTSP），补上本讲未展开的「全覆盖清扫」层。GitHub 链接写在讲者备注里。
 - DWA 原理与收尾最后。
 - **两套可运行工程**：[`../examples/LearningROS2/11B-sweeper/`](../examples/LearningROS2/11B-sweeper/)，
   `python/` 与 `cpp/` 各是一个 colcon 工作区，环境/目录/参数/launch 完全相同，只有节点实现语言不同。
