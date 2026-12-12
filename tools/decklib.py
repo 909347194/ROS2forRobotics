@@ -735,3 +735,15 @@ def std_note(s, label="本页代码需 -std=c++20 编译", color=None):
     """右下角页脚标注编译标准。"""
     text(s, 8.0, 7.12, 4.7, 0.26, label, size=9.5,
          color=color or C["amber2"], bold=True, align=PP_ALIGN.RIGHT)
+
+
+# ---------- 运行结果输出框（D15/D16 起共用）：左竖色条 + 小标签 + 等宽正文 ----------
+def out_block(s, x, y, w, h, lines, size=10.0, label="运行结果（本机实测）",
+              accent="1B7A3D", gap=2):
+    rect(s, x, y, w, h, fill="F7F9FC", line=C["line"])
+    rect(s, x, y, 0.055, h, fill=accent)
+    text(s, x + 0.18, y + 0.09, w - 0.3, 0.22, label, size=9.0,
+         color=C["gray_foot"], bold=True)
+    paras(s, x + 0.18, y + 0.36, w - 0.32, h - 0.44,
+          [(ln, {"font": MONO, "size": size, "color": C["ink"]}) for ln in lines],
+          gap=gap)

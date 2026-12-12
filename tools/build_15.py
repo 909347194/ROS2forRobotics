@@ -15,18 +15,6 @@ LEC = "15"
 
 
 # ---------------- 本讲专用绘制helper ----------------
-def out_block(s, x, y, w, h, lines, size=10.0, label="运行结果（本机实测）",
-              accent="1B7A3D", gap=2):
-    """浅底输出框：左竖色条 + 小标签 + 等宽正文。"""
-    rect(s, x, y, w, h, fill="F7F9FC", line=C["line"])
-    rect(s, x, y, 0.055, h, fill=accent)
-    text(s, x + 0.18, y + 0.09, w - 0.3, 0.22, label, size=9.0,
-         color=C["gray_foot"], bold=True)
-    paras(s, x + 0.18, y + 0.36, w - 0.32, h - 0.44,
-          [(ln, {"font": MONO, "size": size, "color": C["ink"]}) for ln in lines],
-          gap=gap)
-
-
 def arrow(s, x, y, w=0.34, h=0.26, color=None):
     """水平小箭头。"""
     shp = s.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Inches(x), Inches(y),
