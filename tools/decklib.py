@@ -319,9 +319,10 @@ KIND_COLOR_LIGHT = {"kw":"1E4FA8", "type":"0F766E", "num":"7C3AED",
 
 
 def code_block(s, x, y, w, h, code, size=10.5, gutter=True, highlight=None,
-               theme="dark"):
+               theme="dark", line_pt=None):
     """代码框，按 token 着色。theme='dark' 深底浅字（默认）/ 'light' 浅底深字。
-    highlight: 需高亮的行号集合（1-based），加左侧竖条。"""
+    highlight: 需高亮的行号集合（1-based），加左侧竖条。
+    line_pt: 给定则按精确磅值设行距（跨平台可预测），行高 = line_pt/72 英寸。"""
     light = theme == "light"
     bg = "F5F7FA" if light else C["code_bg"]
     cmap = KIND_COLOR_LIGHT if light else KIND_COLOR
@@ -336,7 +337,7 @@ def code_block(s, x, y, w, h, code, size=10.5, gutter=True, highlight=None,
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     for li, line in enumerate(lines):
         p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
-        p.line_spacing = 1.0
+        p.line_spacing = Pt(line_pt) if line_pt else 1.0
         p.space_after = Pt(0)
         if gutter:
             r = p.add_run(); r.text = f"{li+1:>2} "
@@ -354,7 +355,7 @@ def code_block(s, x, y, w, h, code, size=10.5, gutter=True, highlight=None,
     if highlight:
         for ln in highlight:
             if 1 <= ln <= len(lines):
-                ly = y + 0.10 + (ln - 1) * (size * 1.02 / 72)
+                ly = y + 0.10 + (ln - 1) * ((line_pt or size * 1.02) / 72)
                 rect(s, x, ly - 0.02, 0.05, size * 1.15 / 72, fill=accent)
     return tb
 
