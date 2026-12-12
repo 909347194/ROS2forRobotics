@@ -1,0 +1,63 @@
+=== [1] talker/listener ===
+--- talker ---
+[INFO] [1797084911.240440604] [talker]: talker up: 5.0 Hz
+[INFO] [1797084911.440565056] [talker]: Publishing: 'hello 0'
+[INFO] [1797084911.640554691] [talker]: Publishing: 'hello 1'
+[INFO] [1797084911.840572393] [talker]: Publishing: 'hello 2'
+[INFO] [1797084912.040572497] [talker]: Publishing: 'hello 3'
+[INFO] [1797084912.240563243] [talker]: Publishing: 'hello 4'
+--- listener ---
+[INFO] [1797084910.243254646] [listener]: listener up, waiting on /chatter
+[INFO] [1797084914.040707634] [listener]: I heard: 'hello 13'
+[INFO] [1797084914.219527275] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+=== [2] service ===
+[INFO] [1797084917.697770716] [add_client]: sum: 5
+--- server ---
+[INFO] [1797084915.248511746] [add_server]: add_server ready on /add_two_ints
+[INFO] [1797084917.697549079] [add_server]: 2 + 3 = 5
+[INFO] [1797084918.812349909] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+=== [3] action (feedback+result) ===
+[INFO] [1797084921.288737134] [fib_client]: Goal accepted
+[INFO] [1797084921.288942704] [fib_client]: Feedback: [1 steps]
+[INFO] [1797084921.789162837] [fib_client]: Feedback: [2 steps]
+[INFO] [1797084922.289164889] [fib_client]: Feedback: [3 steps]
+[INFO] [1797084922.789160094] [fib_client]: Feedback: [4 steps]
+[INFO] [1797084923.289152620] [fib_client]: Feedback: [5 steps]
+[INFO] [1797084923.789168452] [fib_client]: Feedback: [6 steps]
+[INFO] [1797084924.289142244] [fib_client]: Feedback: [7 steps]
+[INFO] [1797084924.789162228] [fib_client]: Feedback: [8 steps]
+[INFO] [1797084925.289160710] [fib_client]: Feedback: [9 steps]
+[INFO] [1797084925.789165925] [fib_client]: Feedback: [10 steps]
+[INFO] [1797084926.289231243] [fib_client]: Result code=4, sequence size=10
+[INFO] [1797084935.816138969] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+--- server ---
+[INFO] [1797084918.840159460] [fib_server]: fib_server ready on /fibonacci
+[INFO] [1797084921.288561378] [fib_server]: Received goal order=10
+[INFO] [1797084926.289085910] [fib_server]: Goal succeeded, 10 steps
+[INFO] [1797084936.931410011] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+=== [4] lifecycle ===
+unconfigured [1]
+Transitioning successful
+inactive [2]
+Transitioning successful
+active [3]
+Transitioning successful
+inactive [2]
+--- node log ---
+[INFO] [1797084944.464889289] [life_node]: on_configure: publisher created
+[INFO] [1797084950.341456192] [life_node]: on_activate: timer started
+[INFO] [1797084951.341606622] [life_node]: publishing on life_chatter
+[INFO] [1797084952.341577691] [life_node]: publishing on life_chatter
+[INFO] [1797084953.341576968] [life_node]: publishing on life_chatter
+[INFO] [1797084954.341586398] [life_node]: publishing on life_chatter
+[INFO] [1797084955.341589964] [life_node]: publishing on life_chatter
+[INFO] [1797084956.341585278] [life_node]: publishing on life_chatter
+[INFO] [1797084957.341585283] [life_node]: publishing on life_chatter
+[INFO] [1797084958.341558682] [life_node]: publishing on life_chatter
+[INFO] [1797084959.210405562] [life_node]: on_deactivate: timer stopped
+[INFO] [1797084962.291519559] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+=== [5] CLI introspection ===
+int64 a
+int64 b
+---
+int64 sum

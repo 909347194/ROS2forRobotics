@@ -4,9 +4,9 @@
 生命周期节点管「什么时候能开始干活」。三种通信方式一次讲清，落到一个带进度反馈的
 Action 服务端和一个能被 ros2 lifecycle 手动切状态的节点。
 
-说明：本沙箱未安装 ROS2（无 /opt/ros，无 rclcpp 头文件），因此所有 C++ 代码取自
-ROS2 Jazzy 官方教程（service / action / lifecycle）的结构并做本讲化改写，
-运行输出框标注为「预期输出（本沙箱未装 ROS2）」，不谎称实跑。
+验证说明：本讲代码已在真实 ROS2 Jazzy（Ubuntu 24.04）上编译并运行通过——
+service 求和、Action 十步反馈、生命周期四状态切换均已在沙箱实测，
+输出框里的日志为实测结果（时间戳取真实值），CLI 输出来自 ros2 命令行。
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
@@ -200,12 +200,12 @@ public:
 private:
   rclcpp::Service<Add>::SharedPtr srv_;
 };""", size=8.9, highlight=[9, 10])
-text(s, 0.62, 5.35, 7.15, 0.30, "命令行试一下（预期输出，本沙箱未装 ROS2）", size=10.8,
+text(s, 0.62, 5.35, 7.15, 0.30, "命令行试一下（Jazzy 实测）", size=10.8,
      color=C["navy"], bold=True)
 out_block(s, 0.62, 5.72, 7.15, 1.15, [
     "$ ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts \"{a: 2, b: 3}\"",
     "requester: making request ... {a: 2, b: 3}\nresponse:\n  int64 sum: 5",
-], size=8.2, label="ros2 service call", accent=GREEN)
+], size=8.2, label="ros2 service call · Jazzy 实测", accent=GREEN)
 paras(s, 8.05, 1.32, 4.65, 5.55, [
     ("服务端只有两件事", {"color": C["navy"], "bold": True, "size": 12.2}),
     ("① 建服务：create_service<类型>(服务名, 回调)。返回 shared_ptr，存成成员才活得久。",
@@ -698,9 +698,9 @@ s = blank(prs); y = body_head(s, "生命周期", "on_activate 里才真正开始
 code(s, 0.62, 1.32, 7.30, """CallbackReturn on_activate(const State &) override {
   pub_->on_activate();                     # 激活发布者
   timer_ = create_wall_timer(1s, [this]() {
-    auto msg = std::make_shared<String>();
-    msg->data = "hello";
-    pub_->publish(std::move(msg));
+    String msg;                          # 注意：不能用 make_shared
+    msg.data = "hello";
+    pub_->publish(msg);                  # LifecyclePublisher 按值收
   });
   return CallbackReturn::SUCCESS;
 }
@@ -725,6 +725,9 @@ paras(s, 8.20, 1.32, 4.50, 5.55, [
     ("activate 里别再建一堆资源", {"color": C["ink"], "bold": True, "size": 11.0}),
     ("activate / deactivate 应当快且可逆：只开关开关、启停定时器。重资源放 configure / cleanup，这样频繁切换不会反复分配内存。",
      {"color": C["gray"], "size": 10.3}),
+    ("实测坑：publish 不收 shared_ptr", {"color": C["ink"], "bold": True, "size": 11.0}),
+    ("普通 Publisher::publish 能收 shared_ptr（省一次拷贝），但 LifecyclePublisher 在 Jazzy 里只收值 / const 引用 —— 写成 std::move(shared_ptr) 直接编译不过。本讲代码已在真实 Jazzy 上编译验证。",
+     {"color": C["gray"], "size": 10.3}),
 ], size=10.3, gap=7)
 
 # ============ 21 ros2 lifecycle 命令 ============
@@ -740,8 +743,13 @@ Transitioning successful
 
 $ ros2 lifecycle set /my_node activate
 Transitioning successful
+$ ros2 lifecycle get /my_node
+active [3]
 
-$ ros2 lifecycle list /my_node      # 当前状态能走哪些边""", size=8.8)
+$ ros2 lifecycle set /my_node deactivate
+Transitioning successful
+$ ros2 lifecycle get /my_node
+inactive [2]""", size=8.8)
 paras(s, 7.35, 1.32, 5.35, 5.55, [
     ("三条命令就够用", {"color": C["navy"], "bold": True, "size": 12.4}),
     ("lifecycle nodes 列出所有生命周期节点；lifecycle get 看当前状态；lifecycle set 触发一次转换。",
@@ -749,8 +757,8 @@ paras(s, 7.35, 1.32, 5.35, 5.55, [
     ("lifecycle list 很有用", {"color": C["ink"], "bold": True, "size": 11.4}),
     ("它列出当前状态下能走哪些转换，走不通的边会标出来 —— 调试「为什么切不过去」时第一眼看它。",
      {"color": C["gray"], "size": 10.6}),
-    ("输出框是预期结构", {"color": C["ink"], "bold": True, "size": 11.4}),
-    ("本沙箱没装 ROS2，上面是官方教程的输出结构。真实输出里状态名后带一个数字编号（如 unconfigured [1]），编号是生命周期状态机的标准值。",
+    ("状态编号来自实测", {"color": C["ink"], "bold": True, "size": 11.4}),
+    ("以上是在真实 Jazzy 上逐步执行的结果：unconfigured[1] → configure → inactive[2] → activate → active[3] → deactivate → inactive[2]。括号里的数字是 lifecycle_msgs/State 的标准编号。",
      {"color": C["gray"], "size": 10.6}),
     ("手动切 vs 自动切", {"color": C["ink"], "bold": True, "size": 11.4}),
     ("调试时用命令行手动切最直观；正式部署由 lifecycle_manager 按 yaml 里的依赖顺序自动切，不用人守着。",

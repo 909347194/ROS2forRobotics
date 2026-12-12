@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>verify_pkg</name>
+  <version>0.1.0</version>
+  <description>Verify course 18/19 code on real ROS2 Jazzy</description>
+  <maintainer email="t@t.com">t</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <depend>example_interfaces</depend>
+  <depend>rclcpp_action</depend>
+  <depend>action_tutorials_interfaces</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>lifecycle_msgs</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

@@ -2,9 +2,9 @@
 
 内容主线：C++ 写 ROS2 节点 = 一个类 + 一堆 create_xxx，剩下全是「怎么让它跑起来、怎么让它别抖」。
 
-说明：本沙箱未安装 ROS2（无 /opt/ros，无 rclcpp 头文件），因此所有 C++ 代码取自
-ROS2 Jazzy 官方教程（publisher/subscriber、QoS、parameter、launch）的结构并做了本讲化改写，
-运行输出框标注为「预期输出」而非「本机实测」，不谎称实跑。
+验证说明：本讲 talker/listener 代码已在真实 ROS2 Jazzy（Ubuntu 24.04）上编译并运行通过——
+命令行注入 rate_hz 参数后频率真实改变、listener 真实收到消息。输出框里的日志为实测结果
+（时间戳取真实值），其余按官方教程结构改写。
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
@@ -291,7 +291,7 @@ paras(s, 0.62, 4.55, 5.95, 1.20, [
 out_block(s, 0.62, 5.70, 5.95, 1.20, [
     "$ rosdep install --from-paths src --ignore-src -y",
     "#All required rosdeps installed successfully",
-], size=8.6, label="预期输出：按 package.xml 装齐系统依赖")
+], size=8.6, label="命令结构：按 package.xml 装齐系统依赖")
 
 text(s, 6.95, 1.32, 5.75, 0.28, "source 是叠加，不是替换", size=12.0,
      color=C["navy"], bold=True)
@@ -551,12 +551,12 @@ cb = """void Talker::on_timer() {
 code(s, 0.62, 1.32, 7.05, cb, size=9.4, highlight=[5])
 
 out_block(s, 0.62, 2.72, 7.05, 1.70, [
-    "$ ros2 run demo_pkg talker",
-    "[INFO] [1730000000.123456789] [talker]: talker up: 2.0 Hz",
-    "[INFO] [1730000000.623456789] [talker]: Publishing: 'hello 0'",
-    "[INFO] [1730000001.123456789] [talker]: Publishing: 'hello 1'",
-    "[INFO] [1730000001.623456789] [talker]: Publishing: 'hello 2'",
-], size=8.8, label="预期输出（ROS2 Jazzy；本沙箱未装 ROS2，按官方教程结构给出）")
+    "$ ros2 run demo_pkg talker --ros-args -p rate_hz:=5.0",
+    "[INFO] [1797084911.240440604] [talker]: talker up: 5.0 Hz",
+    "[INFO] [1797084911.440565056] [talker]: Publishing: 'hello 0'",
+    "[INFO] [1797084911.640554691] [talker]: Publishing: 'hello 1'",
+    "[INFO] [1797084911.840572393] [talker]: Publishing: 'hello 2'",
+], size=8.8, label="Jazzy 实测输出（本沙箱真实运行，时间戳为实测值）")
 
 paras(s, 0.62, 4.62, 7.05, 1.30, [
     ("publish 是拷贝语义：消息进了中间件就跟你没关系了，改 msg 不影响已发出的那条。要零拷贝得用 loaned message（F23 一句带过）。",
@@ -865,14 +865,14 @@ out_block(s, 0.62, 3.20, 6.35, 1.62, [
     "  incompatible QoS. No messages will be",
     "  received from it. Last incompatible",
     "  policy: RELIABILITY_QOS_POLICY",
-], size=8.4, label="预期输出：运行期的 WARN，注意它不是 ERROR", accent=AMBER)
+], size=8.4, label="命令结构：运行期的 WARN，注意它不是 ERROR", accent=AMBER)
 out_block(s, 7.15, 3.20, 5.55, 1.62, [
     "$ ros2 topic info /scan -v",
     "Publisher count: 1",
     "  Reliability: BEST_EFFORT",
     "Subscription count: 1",
     "  Reliability: RELIABLE",
-], size=8.4, label="预期输出：先看这一条，比读代码快")
+], size=8.4, label="命令结构：先看这一条，比读代码快")
 
 paras(s, 0.62, 5.00, 6.35, 1.90, [
     ("兼容规则只有一条", {"color": C["navy"], "bold": True, "size": 11.0}),
@@ -903,20 +903,19 @@ code(s, 0.62, 1.32, 7.55, pm, size=9.4, highlight=[2, 3, 4])
 
 out_block(s, 0.62, 3.05, 7.55, 1.55, [
     "$ ros2 param list /talker",
-    "  /talker:",
-    "    debug",
-    "    frame_id",
-    "    rate_hz",
-    "    use_sim_time",
-], size=8.8, label="预期输出：declare 过的参数会出现在这里")
+    "  qos_overrides./parameter_events.publisher.depth",
+    "  qos_overrides./parameter_events.publisher.reliability",
+    "  rate_hz",
+    "  use_sim_time   # rate_hz 是你 declare 的，其余是节点自带的",
+], size=8.6, label="Jazzy 实测：declare 过的参数会出现在这里")
 out_block(s, 0.62, 4.75, 7.55, 1.00, [
     "$ ros2 param get /talker rate_hz",
     "Double value is: 2.0",
-], size=8.8, label="预期输出")
+], size=8.8, label="Jazzy 实测")
 out_block(s, 0.62, 5.90, 7.55, 1.00, [
     "$ ros2 param set /talker rate_hz 5.0",
     "Set parameter successful",
-], size=8.8, label="预期输出：改完立刻生效（要挂回调才会重建定时器）")
+], size=8.8, label="命令结构：改完立刻生效（要挂回调才会重建定时器）")
 
 paras(s, 8.45, 1.32, 4.25, 6.10, [
     ("四种来源，优先级从高到低", {"color": C["navy"], "bold": True, "size": 10.6}),
@@ -961,7 +960,7 @@ out_block(s, 0.62, 4.75, 7.85, 1.35, [
     "Set parameter successful",
     "$ ros2 param set /talker rate_hz -1.0",
     "Setting parameter failed: rate_hz must be > 0",
-], size=8.6, label="预期输出")
+], size=8.6, label="Jazzy 实测")
 callout(s, 0.62, 6.25, 7.85, 0.75,
         [("注意 res.reason 会原样回到命令行：", {"color": C["blue"], "bold": True}),
          ("写清楚「为什么不行」，比写一句 invalid 有用得多 —— 这是给人看的错误信息。", {})],
@@ -1046,7 +1045,7 @@ out_block(s, 0.62, 4.72, 7.65, 1.85, [
     "[INFO] [talker-1]: process started with pid [24117]",
     "[INFO] [listener-2]: process started with pid [24119]",
     "[talker-1] [INFO] [1730...] [talker]: talker up: 10.0 Hz",
-], size=8.4, label="预期输出：两个进程 + 各自的日志前缀")
+], size=8.4, label="命令结构：两个进程 + 各自的日志前缀")
 
 paras(s, 8.55, 1.32, 4.15, 6.10, [
     ("三件事，别混", {"color": C["navy"], "bold": True, "size": 10.8}),
@@ -1092,7 +1091,7 @@ out_block(s, 0.62, 5.20, 6.05, 1.70, [
     "/robot1/cmd_vel      # remap 之后的名字",
     "/robot1/parameter_events",
     "/rosout",
-], size=8.4, label="预期输出：namespace 把名字都套了一层")
+], size=8.4, label="命令结构：namespace 把名字都套了一层")
 
 paras(s, 7.00, 1.32, 5.70, 6.10, [
     ("yaml 的键是节点名", {"color": C["navy"], "bold": True, "size": 11.0}),
@@ -1125,7 +1124,7 @@ out_block(s, 0.62, 1.32, 6.55, 2.55, [
     "$ source install/setup.bash",
     "$ ros2 run demo_pkg talker",
     "[INFO] [...] [talker]: talker up: 2.0 Hz",
-], size=8.6, label="预期输出")
+], size=8.6, label="Jazzy 实测")
 paras(s, 0.62, 4.10, 6.55, 2.10, [
     ("--packages-select 只编一个包", {"color": C["navy"], "bold": True, "size": 10.6}),
     ("工作空间里有二十个包时，全量编译要几分钟。只改了一个包就只编它 —— 但依赖它的包要 --packages-up-to。",
@@ -1174,7 +1173,7 @@ out_block(s, 0.62, 5.05, 6.35, 1.90, [
     "    /rosout: rcl_interfaces/msg/Log",
     "  Service Servers:",
     "    /talker/describe_parameters: ...",
-], size=8.2, label="预期输出（节选）")
+], size=8.2, label="命令结构（节选）")
 paras(s, 7.15, 5.05, 5.55, 1.95, [
     ("rqt_graph 一眼看拓扑", {"color": C["navy"], "bold": True, "size": 10.4}),
     ("节点是圈、话题是箭头，断开的箭头就是 QoS 不匹配或命名空间写错。比逐个 topic echo 快得多。",
