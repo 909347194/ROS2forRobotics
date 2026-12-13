@@ -149,7 +149,7 @@ body(s, M, y0 + 2.16, 5.9, [
      (" 切状态。", {})],
     [("但从没问过一件事：这些回调到底在哪个线程、按什么顺序执行。", {})],
     [("不问这件事的后果很具体 —— 你写的 100 Hz 控制回路，"
-      "实测每一次都晚将近 200 ms，而 CPU 占用不到三成。",
+      "实测只剩 28 Hz：3 秒里丢了 216 个周期，而 CPU 占用不到三成。",
       {"color": P["orange"], "bold": True})],
 ], size=13.5)
 
@@ -502,7 +502,7 @@ cols = [("内核调度", "几十 μs – 几 ms",
          "同组串行、慢回调占位。本讲实测里丢掉的那 216 个周期全部出在这里。",
          "压法：拆回调组，重活挪出控制组", P["orange"]),
         ("分配与锁", "单次 μs，尾部可到 ms",
-         "malloc 触发页错误、printf 等 IO 缓冲、mutex 被别的线程长占。",
+         "malloc 触发页错误、printf 等 IO 缓冲 —— 这两样抬尾部；mutex 被别人长占，会直接吃周期。",
          "压法：预分配、无锁队列、日志旁路", P["green"])]
 for i, (name, rng, why, fix, c) in enumerate(cols):
     x = M + i * 4.05
@@ -725,7 +725,7 @@ table(s, M, y0 + 0.16, CW, [3.30, 1.35, 2.60, 2.42, 2.41],
 
 text(s, M, y0 + 3.24, CW, 0.46,
      "口径：前两行实测条件 —— 合成 8.4 m 房间（四面墙 + 两个家具箱）、5 cm 栅格、robot_radius 0.1745、"
-     "sweep 0.40，555 个扫点 / 190 m 路径，5 次取中位（规划 19.8–20.3 ms、指标 89–93 ms），Python 单线程；复现脚本 tools/e20_lab/planning_timing.py。后两行是设计判断，不作为数据引用。",
+     "sweep 0.40，555 个扫点 / 190 m 路径，5 次取中位（规划 19.8–20.3 ms、指标 89–93 ms），Python 单线程；复现用 tools/e20_lab/planning_timing.py（SWEEPER_WS 指向工程）。后两行是设计判断，不作为数据引用。",
      size=9.8, color=P["faint"])
 
 quote(s, M, y0 + 3.78, CW, 0.66,
@@ -954,9 +954,10 @@ quote(s, M, y0 + 3.62, CW, 0.66,
 text(s, 7.15, y0 + 0.12, 5.55, 0.24, "本讲代码的去处", size=11.5, color=P["orange"],
      bold=True)
 code(s, 7.15, y0 + 0.42, 5.55, '''tools/e20_lab/
-├── executor_lab.cpp   # 执行器三种配置
-├── jitter_lab.cpp     # 四条禁忌逐项实测
-└── README.md          # 编译与复现命令''', size=9.6)
+├── executor_lab.cpp    # 执行器三种配置
+├── jitter_lab.cpp      # 软/硬约束逐项实测
+├── planning_timing.py  # 本项目规划 20 ms / 指标 90 ms
+└── README.md           # 编译与复现命令''', size=9.6)
 
 text(s, 7.15, y0 + 1.78, 5.55, 0.24, "带着这三个问题进 E21", size=11.5,
      color=P["orange"], bold=True)
@@ -986,10 +987,11 @@ g++ -std=c++17 -O2 -pthread jitter_lab.cpp -o jit
 
 text(s, M, y0 + 2.92, CW, 0.24, "第 19 页那两个数字的复现（Python 侧，同样不依赖 ROS）",
      size=10.5, color=P["orange"], bold=True)
-code(s, M, y0 + 3.24, 7.35, '''# 合成 8.4 m 房间（四面墙 + 两个家具箱），sweep 0.40，各跑 5 次取中位
-cd repo && python3 tools/e20_lab/planning_timing.py
-#   planning ≈ 20 ms（19.8–20.3）   service_metrics ≈ 90 ms（89–93）
-#   555 个扫点 / 190 m 路径；换成自己的地图只改 make_room()''', size=9.4)
+code(s, M, y0 + 3.24, 7.35, '''# 合成 8.4 m 房间（四面墙 + 两个家具箱），sweep 0.40，跑 5 次取中位
+export SWEEPER_WS=/path/to/sweeper_py_ws/src/sweeper_planner
+python3 tools/e20_lab/planning_timing.py
+#   planning ≈ 20 ms（19–20.3）   service_metrics ≈ 90 ms（88–94）
+#   555 个扫点 / 190 m 路径；换地图只改 make_room()''', size=9.4)
 
 text(s, 8.25, y0 + 0.14, 4.45, 0.24, "模型语义：数字可比的前提", size=11.0,
      color=P["orange"], bold=True)

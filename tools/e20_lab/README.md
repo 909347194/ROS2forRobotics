@@ -13,7 +13,8 @@ g++ -std=c++17 -O2 -pthread executor_lab.cpp -o lab
 g++ -std=c++17 -O2 -pthread jitter_lab.cpp -o jit && ./jit
 
 # 3) 本项目覆盖规划的单次耗时（第 19 页）
-python3 planning_timing.py
+#    本仓库不内置 sweeper_ros2 工程，把路径指过来即可
+SWEEPER_WS=/path/to/sweeper_py_ws/src/sweeper_planner python3 planning_timing.py
 ```
 
 ## 三个程序分别测什么
@@ -58,7 +59,7 @@ python3 planning_timing.py
 合成 8.4 m 房间（四面墙 + 两个家具箱，5 cm 栅格，robot_radius 0.1745）上跑
 `sweeper_planner/coverage_grid.py` 的 `GridCoveragePlanner`：
 
-- `sweep 0.40`：555 点 / 190 m，`planning()` ≈ 20 ms，`service_metrics()` ≈ 90 ms
+- `sweep 0.40`：555 点 / 190 m，`planning()` ≈ 20 ms（19–20.3），`service_metrics()` ≈ 90 ms（88–94）
 - `sweep 0.30`：723 点 / 248 m，`planning()` ≈ 20 ms，`service_metrics()` ≈ 94 ms
 
 结论：一次规划约占 50 ms 控制预算的四成；**指标复算比规划本身还重**，

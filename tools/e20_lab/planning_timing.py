@@ -1,12 +1,15 @@
 """E20 实测三：本项目覆盖规划的单次耗时（Python 侧）
 
-复现第 19 页那两个数字：planning() 19.8 ms、service_metrics() 89.4 ms。
+复现第 19 页那两个数字：planning() ≈ 20 ms、service_metrics() ≈ 90 ms。
 场景是合成的 8.4 m × 8.4 m 房间（四面墙 + 两个家具箱），不是真实地图 ——
 所以数字反映的是「同规模房间下这套实现的开销量级」，不是某个具体户型。
 
-用法：
-    cd examples/LearningROS2/sweeper_ros2/sweeper_py_ws/src/sweeper_planner
-    python3 ../../../../../../tools/e20_lab/planning_timing.py   # 或直接 python3 planning_timing.py
+注意：本仓库（课件仓库）不内置 sweeper_ros2 工程，需要把路径指过来：
+
+    SWEEPER_WS=/path/to/sweeper_py_ws/src/sweeper_planner python3 planning_timing.py
+    python3 planning_timing.py /path/to/sweeper_py_ws/src/sweeper_planner
+
+指向的目录里应当有 sweeper_planner/algorithm/coverage_grid.py。
 """
 import os
 import sys
@@ -15,15 +18,30 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLANNER_WS = os.path.abspath(os.path.join(
+DEFAULT_WS = os.path.abspath(os.path.join(
     HERE, "..", "..", "examples", "LearningROS2", "sweeper_ros2",
     "sweeper_py_ws", "src", "sweeper_planner"))
-sys.path.insert(0, PLANNER_WS)
+
+
+def resolve_ws():
+    cand = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if os.environ.get("SWEEPER_WS"):
+        cand.insert(0, os.environ["SWEEPER_WS"])
+    cand.append(DEFAULT_WS)
+    for p in cand:
+        if os.path.isfile(os.path.join(p, "sweeper_planner", "algorithm", "coverage_grid.py")):
+            return p
+    print("找不到 sweeper_planner/algorithm/coverage_grid.py。\\n"
+          "请用 SWEEPER_WS=<sweeper_py_ws>/src/sweeper_planner 指定工程路径。")
+    sys.exit(1)
+
+
+sys.path.insert(0, resolve_ws())
 
 from sweeper_planner.algorithm.coverage_grid import GridCoveragePlanner  # noqa: E402
 
 
-def make_room(n=168, res=0.05):
+def make_room(n=168):
     """168 × 168 栅格 = 8.4 m；四面 2 格外墙 + 两个家具箱。"""
     g = np.zeros((n, n), dtype=np.uint8)
     g[0:2, :] = 1
