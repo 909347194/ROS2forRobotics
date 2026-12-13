@@ -28,11 +28,11 @@
 | 09 | 机器人建模与仿真 | URDF/Xacro 建模、Gazebo Harmonic 仿真（`ros_gz_sim` / `ros_gz_bridge`）、传感器仿真、模型与 ROS2 集成 | 28 | [PPT](09-机器人建模与仿真.pptx) |
 | 10 | ROS2 编程进阶 | Python/C++ 客户端库差异、生命周期节点、组件 Component、多线程执行器、最佳实践 | 28 | [PPT](10-ROS2编程进阶.pptx) |
 | **11A** | 实战：系统集成全景 | 从零搭一个多节点系统、launch 组织、参数与配置分层、调试与部署 | 22 | [PPT](11A-系统集成全景.pptx) |
-| **11B** | 实战：扫地机器人 DWA | 差速底盘上的 DWA 局部规划；**Python 主线 + C++ 对照两套可运行工程**，从环境/目录/节点/launch 到编译运行；新增**概念呼应**专题回扣第 03–10 讲、**参考资料分析**（6 个真实开源项目 + 全覆盖路径规划横评）、**真机实测配图**（Gazebo 实景截图 + /scan 激光数据 + 真实运动轨迹）、**覆盖规划与 Nav2 集成**（覆盖 waypoint 喂进 FollowPath），已在真实 Jazzy 上验证 | 64 | [PPT](11B-扫地机器人DWA.pptx) · [工程](../examples/LearningROS2/11B-sweeper/) |
+| **11B** | 实战：扫地机器人 DWA | 差速底盘上的 DWA 局部规划；**Python 主线 + C++ 对照两套可运行工程**，从环境/目录/节点/launch 到编译运行；新增**概念呼应**专题回扣第 03–10 讲、**参考资料分析**（6 个真实开源项目 + 全覆盖路径规划横评）、**真机实测配图**（Gazebo 实景截图 + /scan 激光数据 + 真实运动轨迹）、**覆盖规划与 Nav2 集成**（覆盖 waypoint 喂进 FollowPath），已在真实 Jazzy 上验证 | 64 | [PPT](11B-扫地机器人DWA.pptx) · [工程](../../examples/LearningROS2/11B-sweeper/) |
 | **11C** | 实战：低空无人机 RRT | 四旋翼上的 RRT 全局规划，构型空间、采样与碰撞检测 | 26 | [PPT](11C-低空无人机RRT.pptx) |
 | **13** | 实战：扫地机器人规划算法 | 四层规划栈（覆盖 / 转场 / 执行 / 兜底）、三种覆盖策略实测对比、Python 与 C++ 同场景性能、ROS2 / Nav2 / rviz2 / Gazebo 的协作关系 | 15 | [PPT](13-扫地机器人规划算法.pptx) |
 
-> **扫地机器人重构工程** [`../examples/LearningROS2/sweeper_ros2/`](../examples/LearningROS2/sweeper_ros2/)：
+> **扫地机器人重构工程** [`../../examples/LearningROS2/sweeper_ros2/`](../../examples/LearningROS2/sweeper_ros2/)：
 > 对标 [PythonRobotics/PathPlanning](https://github.com/AtsushiSakai/PythonRobotics/tree/master/PathPlanning)，
 > 把 **A\* / Bug 族 / DWA / 覆盖 CPP** 四算法拆成**纯算法层**，装入两个独立 colcon 工作空间
 > （`sweeper_py_ws` Python 主线 + `sweeper_cpp_ws` C++ 对照），接口完全一致、真机 Jazzy 双编译双验证通过。
@@ -108,7 +108,7 @@
   含覆盖结果对比图（刷盘扫过面积随密度提升）、Nav2 全链路（controller_server / planner_server / bt_navigator）
   启动与 rviz2 实时显示、贴墙卡住的判定与倒车自恢复。已在仿真里跑通「规划 → 跟随 → 覆盖率统计」闭环。
 - DWA 原理与收尾最后。
-- **两套可运行工程**：[`../examples/LearningROS2/11B-sweeper/`](../examples/LearningROS2/11B-sweeper/)，
+- **两套可运行工程**：[`../../examples/LearningROS2/11B-sweeper/`](../../examples/LearningROS2/11B-sweeper/)，
   `python/` 与 `cpp/` 各是一个 colcon 工作区，环境/目录/参数/launch 完全相同，只有节点实现语言不同。
 - **真机验证**：两套工程均在 Ubuntu 24.04 + ROS2 Jazzy 上 `colcon build` 通过；自定义 msg/srv
   生成、三个节点启动、异步服务链路、Gazebo 8.15.0 headless 加载世界均实测通过。
