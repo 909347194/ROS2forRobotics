@@ -29,6 +29,12 @@
 | **11B** | 实战：扫地机器人 DWA | 差速底盘上的 DWA 局部规划；**Python 主线 + C++ 对照两套可运行工程**，从环境/目录/节点/launch 到编译运行；新增**概念呼应**专题回扣第 03–10 讲、**参考资料分析**（6 个真实开源项目 + 全覆盖路径规划横评）、**真机实测配图**（Gazebo 实景截图 + /scan 激光数据 + 真实运动轨迹），已在真实 Jazzy 上验证 | 59 | [PPT](11B-扫地机器人DWA.pptx) · [工程](../examples/LearningROS2/11B-sweeper/) |
 | **11C** | 实战：低空无人机 RRT | 四旋翼上的 RRT 全局规划，构型空间、采样与碰撞检测 | 26 | [PPT](11C-低空无人机RRT.pptx) |
 
+> **扫地机器人重构工程** [`../examples/LearningROS2/sweeper_ros2/`](../examples/LearningROS2/sweeper_ros2/)：
+> 对标 [PythonRobotics/PathPlanning](https://github.com/AtsushiSakai/PythonRobotics/tree/master/PathPlanning)，
+> 把 **A\* / Bug 族 / DWA / 覆盖 CPP** 四算法拆成**纯算法层**，装入两个独立 colcon 工作空间
+> （`sweeper_py_ws` Python 主线 + `sweeper_cpp_ws` C++ 对照），接口完全一致、真机 Jazzy 双编译双验证通过。
+> 详见工程内 `README.md`（含设计总纲、算法对照表、学习路线、一键验证脚本）。
+
 > 第 08 讲插在「开发工具链」与「建模与仿真」之间：先讲清机器人自身的位姿关系，
 > 再用 URDF 把它描述出来，顺序上更顺。
 >

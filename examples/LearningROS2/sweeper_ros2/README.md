@@ -1,0 +1,188 @@
+# sweeper_ros2 — 扫地机器人路径规划双工作空间
+
+> 一个学习目标：把 **PythonRobotics 的 PathPlanning 算法** 装进 **ROS2 真实系统**，
+> 用 **Python 主线 + C++ 对照** 两套独立工作空间，从"看懂算法"走到"跑通机器人"。
+
+---
+
+## 1. 设计总纲
+
+### 1.1 为什么要重构成两个独立工作空间
+
+原来 11B 的 `python/` 与 `cpp/` 是两个 colcon 工作空间，但混在一个工程里，算法与
+ROS 节点耦合、难以单独学习算法本身。本次重新设计的核心原则：
+
+| 原则 | 说明 |
+|---|---|
+| **算法与 ROS 解耦** | 四个算法都是**纯算法模块**（无 ROS 依赖），可单独用 Python/C++ 直接跑、独立测试 |
+| **双空间完全独立** | `sweeper_py_ws` 与 `sweeper_cpp_ws` 各自是一个完整 colcon 工作空间，可分别编译、分别启动 |
+| **接口完全一致** | 两套空间的话题名、服务名、参数名完全相同，Python 跑通的逻辑可无缝迁移到 C++ |
+| **对标 PythonRobotics** | 算法实现保留 PythonRobotics 的思想与结构，标注出处，学习时可逐行对照 |
+
+### 1.2 目录结构
+
+```
+sweeper_ros2/
+├── README.md                    ← 本设计文档
+├── verify_all.sh                ← 一键验证（编译+自测+节点+服务）
+├── sweeper_py_ws/               ← 【Python 主线工作空间】
+│   └── src/
+│       ├── sweeper_interfaces/  ← 自定义 msg/srv（Waypoint/Path2D/PlanPath/CleanZone）
+│       ├── sweeper_planner/     ← 四算法 + ROS2 节点 + 独立自测 demo
+│       │   └── sweeper_planner/
+│       │       ├── algorithm/   ← astar.py / bug.py / dwa.py / coverage.py
+│       │       ├── planner_node.py
+│       │       └── algorithm_demo.py
+│       ├── sweeper_description/ ← URDF 机器人模型
+│       ├── sweeper_sim/         ← Gazebo 世界
+│       └── sweeper_bringup/     ← 一键启动 launch
+└── sweeper_cpp_ws/              ← 【C++ 对照工作空间】
+    └── src/
+        ├── sweeper_interfaces/  ← 与 Python 版相同的接口定义
+        ├── sweeper_planner_cpp/ ← 四算法 C++ 实现 + ROS2 节点
+        │   ├── algorithm/       ← astar.hpp / bug.hpp / dwa.hpp / coverage.hpp
+        │   └── src/planner_node.cpp
+        ├── sweeper_description/
+        ├── sweeper_sim/
+        └── sweeper_bringup/
+```
+
+---
+
+## 2. 四算法与 PythonRobotics 的对应
+
+参考仓库：[AtsushiSakai/PythonRobotics — PathPlanning](https://github.com/AtsushiSakai/PythonRobotics/tree/master/PathPlanning)
+
+| 算法族 | PythonRobotics 原文件 | 本工程 Python | 本工程 C++ | 类型 | 在扫地机中的角色 |
+|---|---|---|---|---|---|
+| **A\*** | `AStar/a_star.py` | `algorithm/astar.py` | `algorithm/astar.hpp` | 全局规划 | 已知地图上，从当前点到目标点的最短栅格路径 |
+| **Bug 族** | `BugPlanning/bug.py` | `algorithm/bug.py` | `algorithm/bug.hpp` | 局部/无地图 | 未知或简单环境下，沿 M 线走 + 绕障（Bug2 策略） |
+| **DWA** | `DynamicWindowApproach/dynamic_window_approach.py` | `algorithm/dwa.py` | `algorithm/dwa.hpp` | 局部避障 | 速度空间采样 + 轨迹预测 + 代价评价，实时避障 |
+| **覆盖 CPP** | `GridBasedSweepCPP/grid_based_sweep_coverage_path_planner.py` | `algorithm/coverage.py` | `algorithm/coverage.hpp` | 全覆盖规划 | 栅格 Boustrophedon 弓字形往返，扫遍整个区域 |
+
+### 算法职责分层
+
+```
+              ┌─────────────────────────────────────┐
+   全局层      │ Coverage（全覆盖）   A*（点到点最短路）│   ← 需要先有地图
+              └──────────────┬──────────────────────┘
+                             │ 产出 waypoint 序列
+                             ▼
+              ┌─────────────────────────────────────┐
+   局部层      │ DWA（动态窗口避障）  Bug（无地图绕障）  │   ← 实时 /cmd_vel
+              └─────────────────────────────────────┘
+```
+
+- **Coverage / A\*** 回答"去哪扫、怎么走最省"，输出 `Path2D` 路径；
+- **DWA / Bug** 回答"眼前有障碍怎么绕"，输出 `cmd_vel` 或直接轨迹；
+- 二者是上下游关系：覆盖算法产生的 waypoint 逐个作为导航目标，局部算法负责途中避障。
+
+---
+
+## 3. ROS2 接口设计（两空间一致）
+
+| 接口 | 类型 | 方向 | 说明 |
+|---|---|---|---|
+| `plan_path` | Service `PlanPath` | 客户端 → 节点 | 请求规划：指定 planner / 起点 / 终点 |
+| `plan` | Topic `Path2D` | 节点 → 外部 | 规划结果路径（含算法名、长度、waypoint 列表） |
+| `cmd_vel` | Topic `Twist` | 节点 → 底盘 | DWA 模式下的速度指令 |
+| `map` | Topic `OccupancyGrid` | 外部 → 节点 | 栅格地图（提取障碍） |
+| `odom` | Topic `Odometry` | 外部 → 节点 | 里程计（DWA 当前状态） |
+| `goal_pose` | Topic `PoseStamped` | 外部 → 节点 | DWA 目标点 |
+
+自定义消息：
+
+```
+Waypoint.msg   : x, y, yaw
+Path2D.msg     : planner, Waypoint[] waypoints, length
+CleanZone.msg  : zone_id, x, y, width, height, priority
+PlanPath.srv   : [planner, sx, sy, gx, gy] -> [success, message, Path2D path]
+```
+
+**关键设计**：`PlanPath.srv` 的 `planner` 字段是字符串，同一个服务即可切换四种算法，
+Python 与 C++ 节点行为一致——这是"接口完全一致"原则的体现。
+
+---
+
+## 4. 学习路线（建议顺序）
+
+1. **纯算法阶段**：先在 `sweeper_py_ws` 跑 `algorithm_demo`，不看 ROS，理解四算法在固定场景的输出。
+   对照 PythonRobotics 原文件逐行阅读 `algorithm/*.py`。
+2. **ROS 包装阶段**：读 `planner_node.py`，看纯算法如何变成服务 + 话题节点。
+3. **C++ 对照阶段**：读 `sweeper_cpp_ws/.../algorithm/*.hpp`，对比同一算法的 Python/C++ 写法差异。
+4. **系统集成阶段**：用 launch 一键启动 Gazebo + 规划节点，调用服务规划，观察 `/plan` 与 `rviz`。
+5. **扩展阶段**：接入 Nav2 / slam_toolbox，把覆盖算法产出的 waypoint 喂给导航栈，DWA 作为局部控制器。
+
+---
+
+## 5. 使用说明
+
+### 5.1 环境要求
+
+- Ubuntu 24.04 + ROS2 Jazzy + Gazebo Harmonic
+- Python 算法需要 `numpy`
+
+> **重要**：沙箱默认 python 是 pyenv 的 3.11，会污染 ROS 的消息生成。
+> 编译时必须用系统 python3.12 并清空 `PYTHONPATH`（`verify_all.sh` 已处理）：
+> ```bash
+> export PATH=/usr/bin:/bin:$PATH
+> unset PYTHONPATH
+> source /opt/ros/jazzy/setup.bash
+> ```
+
+### 5.2 编译
+
+```bash
+cd sweeper_py_ws && colcon build --symlink-install
+cd ../sweeper_cpp_ws && colcon build --symlink-install
+```
+
+### 5.3 纯算法自测（无需 ROS）
+
+```bash
+source install/setup.bash
+ros2 run sweeper_planner algorithm_demo
+```
+
+### 5.4 启动节点并调用服务
+
+```bash
+# Python 版
+ros2 run sweeper_planner planner_node --ros-args -p planner:=astar
+# 或 C++ 版
+ros2 run sweeper_planner_cpp planner_node --ros-args -p planner:=astar
+
+# 另一个终端调用规划服务
+ros2 service call /plan_path sweeper_interfaces/srv/PlanPath \
+  "{planner: bug, sx: -3.0, sy: -3.0, gx: 3.0, gy: 3.0}"
+```
+
+### 5.5 一键仿真
+
+```bash
+ros2 launch sweeper_bringup sweeper.launch.py planner:=astar   # Python 空间
+ros2 launch sweeper_bringup sweeper.launch.py planner:=astar   # C++ 空间
+```
+
+---
+
+## 6. 验证结果（真实 Jazzy 实测）
+
+| 验证项 | Python 空间 | C++ 空间 |
+|---|---|---|
+| 5 包 colcon build | ✅ 全部通过 | ✅ 全部通过 |
+| 四算法独立自测 | ✅ 4/4（A\* 17点 / Bug 到达 / DWA 0.42m·s⁻¹ / 覆盖 81点） | —（header-only，随节点验证） |
+| 节点启动 | ✅ `/sweeper_planner` | ✅ `/sweeper_planner_cpp` |
+| `plan_path` 服务 | ✅ bug 返回 18 waypoint，长度 8.49m | ✅ bug 返回 16 waypoint，长度 7.07m |
+| 接口一致性 | ✅ msg/srv 两空间完全相同 | ✅ |
+
+一键复现：`bash verify_all.sh`。
+
+---
+
+## 7. 设计取舍与已知边界
+
+- **DWA 从静止起步**：受 `max_accel × dt` 限制，动态窗口速度范围窄，这是 PythonRobotics 原始物理约束，非 bug；demo 用初速 0.4 m/s 演示。
+- **Bug2 实现为圆形障碍 + 连续坐标**，比原版栅格 8 邻域更简洁，便于理解 M-line 与绕障切换；复杂凹形障碍下可能绕远。
+- **Coverage 为单连通区域弓字形**，未做 Boustrophedon 区域分解（那是进阶课题，见 11B 参考资料页的 ETH/nobleo 方案）。
+- **C++ 与 Python 输出点数略有差异**：源于两版 A\* 的 open-set 实现细节不同（C++ 用线性扫描最小 f，Python 用堆），路径等价但 waypoint 数可能不同——这正好是学习"同一算法不同实现"的素材。

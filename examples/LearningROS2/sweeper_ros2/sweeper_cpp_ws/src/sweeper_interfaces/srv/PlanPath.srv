@@ -1,0 +1,11 @@
+# 请求规划一条路径
+# planner: astar / bug / coverage（dwa 是局部避障，不走这个服务）
+string planner
+float32 sx
+float32 sy
+float32 gx
+float32 gy
+---
+bool success
+string message
+Path2D path
