@@ -901,18 +901,18 @@ double r = this->get_parameter("rate_hz").as_double();
 this->declare_parameters<double>({{"kp", 1.0}, {"ki", 0.0}, {"kd", 0.05}});"""
 code(s, 0.62, 1.32, 7.55, pm, size=9.4, highlight=[2, 3, 4])
 
-out_block(s, 0.62, 3.05, 7.55, 1.55, [
+out_block(s, 0.62, 3.44, 7.55, 1.28, [
     "$ ros2 param list /talker",
     "  qos_overrides./parameter_events.publisher.depth",
     "  qos_overrides./parameter_events.publisher.reliability",
     "  rate_hz",
     "  use_sim_time   # rate_hz 是你 declare 的，其余是节点自带的",
 ], size=8.6, label="Jazzy 实测：declare 过的参数会出现在这里")
-out_block(s, 0.62, 4.75, 7.55, 1.00, [
+out_block(s, 0.62, 4.82, 7.55, 0.92, [
     "$ ros2 param get /talker rate_hz",
     "Double value is: 2.0",
 ], size=8.8, label="Jazzy 实测")
-out_block(s, 0.62, 5.90, 7.55, 1.00, [
+out_block(s, 0.62, 5.84, 7.55, 0.92, [
     "$ ros2 param set /talker rate_hz 5.0",
     "Set parameter successful",
 ], size=8.8, label="命令结构：改完立刻生效（要挂回调才会重建定时器）")
