@@ -7,3 +7,6 @@ log/
 __pycache__/
 *.pyc
 *.egg-info/
+
+# 崩溃转储
+core.*

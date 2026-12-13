@@ -1,0 +1,69 @@
+# ============================================================================
+#  gz_bridge.yaml —— Gazebo (gz-transport) <-> ROS2 话题桥接配置
+#
+#  为什么需要桥接：
+#    Gazebo 的 DiffDrive 与 gpu_lidar 都发布在 gz-transport 上，
+#    ROS2 侧（Nav2 / rviz）看不到，必须经 ros_gz_bridge 转一道。
+#
+#  桥接清单：
+#    /cmd_vel      ROS2 -> gz   ：Nav2 控制器输出的速度指令 -> Gazebo 差速底盘
+#    /odom         gz  -> ROS2 ：DiffDrive 里程计 -> Nav2 的 local costmap
+#    /tf           gz  -> ROS2 ：DiffDrive 的 odom->base_footprint TF
+#    /scan         gz  -> ROS2 ：gpu_lidar 点云 -> 激光避障层
+#    /clock        gz  -> ROS2 ：仿真时钟（use_sim_time 需要）
+#
+#  消息类型对应：
+#    gz.msgs.Twist        <-> geometry_msgs/Twist
+#    gz.msgs.Odometry     <-> nav_msgs/Odometry
+#    gz.msgs.Pose_V       <-> tf2_msgs/TFMessage
+#    gz.msgs.LaserScan    <-> sensor_msgs/LaserScan
+#    gz.msgs.Clock        <-> rosgraph_msgs/Clock
+# ============================================================================
+
+# ---- ROS2 -> Gazebo：速度指令 ----
+- ros_topic_name: "/cmd_vel"
+  gz_topic_name: "/cmd_vel"
+  gz_type_name: "gz.msgs.Twist"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  direction: ROS_TO_GZ
+
+# ---- Gazebo -> ROS2：真值里程计（导航与可视化都用它）----
+# 用 OdometryPublisher 系统直接读模型世界位姿，不做轮速积分，没有打滑漂移。
+# 轮式里程计仍在 /odom_wheel 上发布，仅用于教学对比漂移程度。
+- ros_topic_name: "/odom"
+  gz_topic_name: "/odom_gt"
+  gz_type_name: "gz.msgs.Odometry"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  direction: GZ_TO_ROS
+
+# ---- Gazebo -> ROS2：TF ----
+# OdometryPublisher 的 tf_topic 发的是 gz.msgs.Pose_V，ros_gz_bridge 有
+# Pose_V -> TFMessage 的模板特化，可以直接桥。
+# （DiffDrive 的 /tf 是单条 gz.msgs.Pose，桥不了，所以上面把它的 tf_topic
+#   改到了 /tf_wheel，不参与桥接。）
+- ros_topic_name: "/tf"
+  gz_topic_name: "/tf_gt"
+  gz_type_name: "gz.msgs.Pose_V"
+  ros_type_name: "tf2_msgs/msg/TFMessage"
+  direction: GZ_TO_ROS
+
+# ---- Gazebo -> ROS2：激光雷达 ----
+- ros_topic_name: "/scan"
+  gz_topic_name: "/scan"
+  gz_type_name: "gz.msgs.LaserScan"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  direction: GZ_TO_ROS
+
+# ---- Gazebo -> ROS2：仿真时钟（必须！）----
+# 全部 Nav2 / 覆盖桥接节点都设了 use_sim_time:=true，ROS 时间完全依赖 /clock。
+# 之前误以为 Jazzy 的 ros_gz_bridge 会内置时钟桥接而把它删掉，结果是：
+#   /clock 0 发布者 -> ROS 时间冻结 -> 所有 timer 停摆 ->
+#   coverage_bridge 的 _try_plan 永不触发、DWB 也拿不到稳定时间。
+# 只在这里（唯一的 bridge 实例）桥一份即可，不会有多时钟源问题。
+# "Detected jump back in time" 的真正成因是同时跑了多个 bridge 实例，
+# 修法是保证系统里只有一个 parameter_bridge（stop_nav.sh 已补上清理）。
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  gz_type_name: "gz.msgs.Clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  direction: GZ_TO_ROS

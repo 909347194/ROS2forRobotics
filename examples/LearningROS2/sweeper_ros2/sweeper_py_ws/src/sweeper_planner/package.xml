@@ -6,6 +6,15 @@
   <description>Path planning algorithms (A*/Bug/DWA/Coverage) as ROS2 nodes</description>
   <maintainer email="learner@example.com">learner</maintainer>
   <license>Apache-2.0</license>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rclpy_action</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
   <buildtool_depend>ament_python</buildtool_depend>
   <exec_depend>sweeper_interfaces</exec_depend>
   <exec_depend>rclpy</exec_depend>

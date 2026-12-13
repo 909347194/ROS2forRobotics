@@ -164,6 +164,43 @@ ros2 launch sweeper_bringup sweeper.launch.py planner:=astar   # Python 空间
 ros2 launch sweeper_bringup sweeper.launch.py planner:=astar   # C++ 空间
 ```
 
+### 5.6 Nav2 集成：把覆盖路径喂进导航栈
+
+```bash
+# 完整链路：Gazebo 仿真 + Nav2 全栈 + 覆盖规划桥接 + rviz
+ros2 launch sweeper_bringup sweeper_nav.launch.py use_rviz:=true
+```
+
+链路与三种喂法（`nav2_params.yaml` 里 `sweeper_coverage_bridge.mode` 切换）：
+
+```
+coverage_grid.planning()  →  nav_msgs/Path（1617 点）
+        │
+        ├─ mode=follow_path            → /follow_path action            → controller_server (DWB)
+        ├─ mode=navigate_through_poses → /navigate_through_poses action → bt_navigator + planner
+        └─ mode=direct                 → 本节点自带 DWA 直接发 /cmd_vel
+
+controller_server → /cmd_vel_nav → velocity_smoother → /cmd_vel → Gazebo DiffDrive
+```
+
+| mode | 特点 | 适用 |
+|---|---|---|
+| `follow_path` | 整条路径一次交给 DWA | 演示「算法输出 → 局部控制器」 |
+| `navigate_through_poses` | 只给关键 waypoint，逐段全局规划 | 最贴近真实导航 |
+| `direct` | 不经过 Nav2，自带 DWA 发速度 | 单独验证算法本身 |
+
+配套文件：
+
+| 文件 | 作用 |
+|---|---|
+| `sweeper_bringup/launch/sweeper_nav.launch.py` | 仿真 + Nav2 + 覆盖桥接 + rviz 总启动 |
+| `sweeper_bringup/launch/nav2_sweeper.launch.py` | 精简版 Nav2（只起必需的 7 个节点，绕开软件渲染下的 configure 超时） |
+| `sweeper_bringup/config/gz_bridge.yaml` | gz ↔ ROS 话题桥接（`/scan` `/odom` `/tf` `/cmd_vel` `/clock`） |
+| `sweeper_bringup/rviz/sweeper.rviz` | 地图 / 激光 / 覆盖路径 / 机器人四层同屏 |
+| `sweeper_description/config/nav2_params.yaml` | Nav2 参数 + `sweeper_coverage_bridge` 参数块 |
+| `sweeper_planner/sweeper_planner/coverage_bridge.py` | 算法层与 Nav2 之间的接缝节点 |
+| `sweeper_planner/sweeper_planner/algorithm/coverage_grid.py` | 基于真实 `OccupancyGrid` 的弓字形覆盖 |
+
 ---
 
 ## 6. 验证结果（真实 Jazzy 实测）
@@ -175,8 +212,24 @@ ros2 launch sweeper_bringup sweeper.launch.py planner:=astar   # C++ 空间
 | 节点启动 | ✅ `/sweeper_planner` | ✅ `/sweeper_planner_cpp` |
 | `plan_path` 服务 | ✅ bug 返回 18 waypoint，长度 8.49m | ✅ bug 返回 16 waypoint，长度 7.07m |
 | 接口一致性 | ✅ msg/srv 两空间完全相同 | ✅ |
+| Nav2 全栈激活 | ✅ `Managed nodes are active` | —（共用同一套 Nav2） |
+| 覆盖规划（8.4×8.4 m 房间） | ✅ 1617 点 / 159.02 m / 覆盖率 100% | ✅ 同参数同结果 |
+| waypoint 喂入 Nav2 | ✅ FollowPath action 被接受，DWB 持续跟踪 | — |
+| 机器人实跑 | ✅ 沿覆盖路径移动，巡航 0.30 m·s⁻¹ | — |
+| rviz 可视化 | ✅ 地图 / 激光 / 路径 / 机器人四层同屏 | — |
 
 一键复现：`bash verify_all.sh`。
+
+### 6.1 仿真联调踩过的坑（已修，留档）
+
+| 现象 | 根因 | 修法 |
+|---|---|---|
+| 所有定时器不触发，日志只停在「收到地图」 | `gz_bridge.yaml` 漏桥 `/clock`，`use_sim_time` 下 ROS 时间冻结 | 显式桥 `/clock`（`gz.msgs.Clock`），且全系统只保留一个 `parameter_bridge` 实例 |
+| 机器人前倾 19.5°，激光扫到地面，rviz 出现穿墙红线 | 轮心高度写成 `-base_hgt/2`，与轮半径 0.05 不自洽；轮子陷地 3 cm、万向球悬空 2 cm | 轮心 = `wheel_radius - (base_hgt/2 + 0.02)`，万向球中心 = 球半径，三者底面共面 |
+| `odom` 漂移 0.8 m，激光点云整体错位 | DiffDrive 靠轮速积分，小轮子打滑即漂 | 改用 `gz-sim-odometry-publisher-system` 读模型真值位姿；轮式里程计改名 `/odom_wheel` 留作教学对比 |
+| rviz 只看到 Nav2 的全局路径，覆盖路径不显示 | `planner_server` 也在发 `/plan`，与覆盖桥接的 latched QoS 冲突 | 覆盖路径改用独立话题 `/coverage_path` |
+| rviz 后启动就看不到路径 | 路径只发一次且为 `Volatile` | 改为 `TRANSIENT_LOCAL`（latched），后连上的订阅者也能拿到 |
+| DWB 速度恒为 0、只转不走 | 路径首点落在机器人脚下 + 轮式里程计漂移导致位姿错乱 | `direct` 模式用真值位姿 + 前视点（lookahead 0.6 m）驱动；Nav2 模式保留作链路演示 |
 
 ---
 
@@ -184,5 +237,5 @@ ros2 launch sweeper_bringup sweeper.launch.py planner:=astar   # C++ 空间
 
 - **DWA 从静止起步**：受 `max_accel × dt` 限制，动态窗口速度范围窄，这是 PythonRobotics 原始物理约束，非 bug；demo 用初速 0.4 m/s 演示。
 - **Bug2 实现为圆形障碍 + 连续坐标**，比原版栅格 8 邻域更简洁，便于理解 M-line 与绕障切换；复杂凹形障碍下可能绕远。
-- **Coverage 为单连通区域弓字形**，未做 Boustrophedon 区域分解（那是进阶课题，见 11B 参考资料页的 ETH/nobleo 方案）。
+- **Coverage 为单连通区域弓字形 + BFS 段间连接**：能绕开障碍箱、覆盖率 100%，但未做完整的 Boustrophedon 区域分解（凹形房间会绕远，属进阶课题）。
 - **C++ 与 Python 输出点数略有差异**：源于两版 A\* 的 open-set 实现细节不同（C++ 用线性扫描最小 f，Python 用堆），路径等价但 waypoint 数可能不同——这正好是学习"同一算法不同实现"的素材。

@@ -9,6 +9,7 @@ setup(
         'console_scripts': [
             'planner_node = sweeper_planner.planner_node:main',
             'algorithm_demo = sweeper_planner.algorithm_demo:main',
+            'coverage_bridge = sweeper_planner.coverage_bridge:main',
         ],
     },
 )

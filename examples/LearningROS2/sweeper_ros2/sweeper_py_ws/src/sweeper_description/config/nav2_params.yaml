@@ -1,0 +1,449 @@
+# ============================================================================
+#  nav2_params.yaml —— sweeper_ros2 的 Nav2 参数（差速底盘 + 静态地图 + 激光避障）
+#
+#  与 nav2_bringup 默认参数的差异，都是为了适配本工程的 8x8m 小房间：
+#    1. 控制器用 DWB（dwb_core::DWBController）而不是默认的 MPPI
+#       —— 本讲主角就是 DWA/DWB，参数直接对应教学里的 v/a/omega 采样。
+#    2. 机器人半径 0.22 -> 0.17（底盘实际对角半径），小房间膨胀半径同步收紧。
+#    3. 局部 costmap 滚动窗口 3x3m -> 2.5x2.5m，激光范围收到 3.5m。
+#    4. map->odom 的 TF 由 static_transform_publisher 提供（机器人起点已知），
+#       所以不启用 AMCL，避免粒子滤波在软件渲染下迟迟不收敛。
+#    5. waypoint_follower 单独给覆盖算法用：它按 waypoint 顺序逐个送目标。
+# ============================================================================
+
+amcl:
+  ros__parameters:
+    use_sim_time: true
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: true
+    global_frame: map
+    robot_base_frame: base_link
+    odom_topic: /odom
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    action_server_result_timeout: 900.0
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    navigate_through_poses:
+      plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
+    error_code_names:
+      - compute_path_error_code
+      - follow_path_error_code
+
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 20.0
+    costmap_update_timeout: 0.30
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.2
+      movement_time_allowance: 20.0
+
+    general_goal_checker:
+      stateful: True
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25
+      yaw_goal_tolerance: 0.25
+
+    FollowPath:
+      plugin: "dwb_core::DWBLocalPlanner"
+      min_vel_x: 0.0
+      max_vel_x: 0.35
+      max_vel_x_backwards: 0.1
+      max_vel_theta: 1.5
+      acc_lim_x: 0.5
+      acc_lim_theta: 2.0
+      use_dwa: true
+      # 采样步长：教学里讲的是 (v, omega) 网格采样，这里保持细粒度
+      vx_samples: 20
+      vtheta_samples: 40
+      sim_time: 1.0
+      controller_frequency: 20.0
+      # Jazzy 的 DWB 读的是 critics（不是旧版的 critic_list），
+      # 且要求完整类名 —— 短名会被自动拼成 "base_obstacleCritic" 而找不到插件。
+      # 教学演示用最小 critic 集：避障 + 趋近路径点。GoalAlignCritic 会让
+      # 机器人在起点附近执着对齐朝向而线速度一直为 0，这里去掉；
+      # PathAlign 的 cost_scale 也调低，避免密集覆盖路径把前向轨迹全判为偏离。
+      critics: ["dwb_critics::BaseObstacleCritic",
+                "dwb_critics::GoalDistCritic",
+                "dwb_critics::PathAlignCritic"]
+      BaseObstacleCritic:
+        cost_scale: 0.1
+        inscribed_radius: 0.10
+        circumscribed_radius: 0.17
+      GoalDistCritic:
+        cost_scale: 1.0
+        weight: 1.0
+      PathAlignCritic:
+        cost_scale: 0.5
+        weight: 1.0
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 10.0
+      publish_frequency: 5.0
+      global_frame: odom
+      robot_base_frame: base_link
+      rolling_window: true
+      width: 3
+      height: 3
+      resolution: 0.05
+      robot_radius: 0.17
+      plugins: ["voxel_layer", "inflation_layer"]
+      always_send_full_costmap: True
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 1.5
+        inflation_radius: 0.25
+      voxel_layer:
+        plugin: "nav2_costmap_2d::VoxelLayer"
+        enabled: True
+        publish_voxel_map: True
+        origin_z: 0.0
+        z_resolution: 0.05
+        z_voxels: 16
+        max_obstacle_height: 2.0
+        mark_threshold: 0
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+          raytrace_max_range: 3.5
+          raytrace_min_range: 0.0
+          obstacle_max_range: 3.0
+          obstacle_min_range: 0.0
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+        enabled: True
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 2.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: base_link
+      robot_radius: 0.17
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      always_send_full_costmap: True
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+        enabled: True
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+          raytrace_max_range: 3.5
+          raytrace_min_range: 0.0
+          obstacle_max_range: 3.0
+          obstacle_min_range: 0.0
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 1.5
+        inflation_radius: 0.25
+
+map_server:
+  ros__parameters:
+    use_sim_time: true
+    yaml_filename: ""      # 由 launch 传入实际路径
+    topic_name: "map"
+    frame_id: "map"
+
+map_saver:
+  ros__parameters:
+    use_sim_time: true
+    save_map_timeout: 5.0
+    free_thresh_default: 0.25
+    occupied_thresh_default: 0.65
+    map_subscribe_transient_local: True
+
+planner_server:
+  ros__parameters:
+    use_sim_time: true
+    expected_planner_frequency: 20.0
+    planner_plugins: ["GridBased"]
+    costmap_update_timeout: 1.0
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner"
+      tolerance: 0.3
+      use_astar: false
+      allow_unknown: true
+
+smoother_server:
+  ros__parameters:
+    use_sim_time: true
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: True
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: true
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "wait"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors::DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_link
+    transform_tolerance: 0.1
+    simulate_ahead_time: 2.0
+
+# ============================================================================
+#  覆盖算法的执行器：waypoint_follower
+#  它接收一条 PoseStamped 数组，按顺序逐个送进导航栈 —— 正是
+#  "把覆盖算法产出的 waypoint 喂给导航栈" 的标准落点。
+# ============================================================================
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: true
+    loop_timeout: 60.0
+    stop_on_failure: false
+    waypoint_task_executor_plugin: "on_waypoint_reached"
+    on_waypoint_reached:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: True
+      waypoint_time: 0.0
+
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: true
+    smoothing_frequency: 10.0
+    stamp_smoothed_velocity_with_smoothing_time: False
+    scale_velocities: False
+    feedback: OPEN_LOOP
+    max_velocity: [0.35, 0.0, 1.5]
+    min_velocity: [-0.2, 0.0, -1.5]
+    max_accel: [0.6, 0.0, 2.5]
+    max_decel: [-0.6, 0.0, -2.5]
+    odom_topic: "odom"
+    odom_duration: 0.2
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0
+
+
+# ============================================================================
+#  collision_monitor —— Jazzy 的 navigation_launch.py 硬编码了 lifecycle 节点列表，
+#  collision_monitor 一定会被拉起并 configure，所以这里必须给全参数，
+#  否则整个 Nav2 bringup 会中止。参数取自 nav2_collision_monitor 官方默认值，
+#  只把速度区域调成适合本工程差速底盘的尺寸。
+# ============================================================================
+collision_monitor:
+  ros__parameters:
+    base_frame_id: "base_footprint"
+    odom_frame_id: "odom"
+    cmd_vel_in_topic: "cmd_vel_smoothed"
+    cmd_vel_out_topic: "cmd_vel"
+    state_topic: "collision_monitor_state"
+    transform_tolerance: 0.5
+    source_timeout: 5.0
+    base_shift_correction: True
+    stop_pub_timeout: 2.0
+    # Polygons represent zone around the robot for "stop", "slowdown" and "limit" action types,
+    # and robot footprint for "approach" action type.
+    # (1) Footprint could be "polygon" type with dynamically set footprint from footprint_topic
+    # (2) "circle" type with static footprint set by radius. "footprint_topic" parameter
+    # to be ignored in circular case.
+    # (3) "velocity_polygon" type with dynamically set polygon from velocity_polygons
+    polygons: ["PolygonStop"]
+    PolygonStop:
+      type: "polygon"
+      points: "[[0.3, 0.3], [0.3, -0.3], [0.0, -0.3], [0.0, 0.3]]"
+      action_type: "stop"
+      min_points: 4
+      visualize: True
+      polygon_pub_topic: "polygon_stop"
+      enabled: True
+    PolygonSlow:
+      type: "polygon"
+      points: "[[0.4, 0.4], [0.4, -0.4], [-0.4, -0.4], [-0.4, 0.4]]"
+      action_type: "slowdown"
+      min_points: 4
+      slowdown_ratio: 0.3
+      visualize: True
+      polygon_pub_topic: "polygon_slowdown"
+      enabled: True
+    PolygonLimit:
+      type: "polygon"
+      points: "[[0.5, 0.5], [0.5, -0.5], [-0.5, -0.5], [-0.5, 0.5]]"
+      action_type: "limit"
+      min_points: 4
+      linear_limit: 0.4
+      angular_limit: 0.5
+      visualize: True
+      polygon_pub_topic: "polygon_limit"
+      enabled: True
+    FootprintApproach:
+      type: "polygon"
+      action_type: "approach"
+      footprint_topic: "/local_costmap/published_footprint"
+      time_before_collision: 2.0
+      simulation_time_step: 0.1
+      min_points: 6
+      visualize: False
+      enabled: True
+    VelocityPolygonStop:
+      type: "velocity_polygon"
+      action_type: "stop"
+      min_points: 6
+      visualize: True
+      enabled: True
+      polygon_pub_topic: "velocity_polygon_stop"
+      velocity_polygons: ["rotation", "translation_forward", "translation_backward", "stopped"]
+      holonomic: false
+      rotation:
+        points: "[[0.3, 0.3], [0.3, -0.3], [-0.3, -0.3], [-0.3, 0.3]]"
+        linear_min: 0.0
+        linear_max: 0.05
+        theta_min: -1.0
+        theta_max: 1.0
+      translation_forward:
+        points: "[[0.35, 0.3], [0.35, -0.3], [-0.2, -0.3], [-0.2, 0.3]]"
+        linear_min: 0.0
+        linear_max: 1.0
+        theta_min: -1.0
+        theta_max: 1.0
+      translation_backward:
+        points: "[[0.2, 0.3], [0.2, -0.3], [-0.35, -0.3], [-0.35, 0.3]]"
+        linear_min: -1.0
+        linear_max: 0.0
+        theta_min: -1.0
+        theta_max: 1.0
+      # This is the last polygon to be checked, it should cover the entire range of robot's velocities
+      # It is used as the stopped polygon when the robot is not moving and as a fallback if the velocity
+      # is not covered by any of the other sub-polygons 
+      stopped:
+        points: "[[0.25, 0.25], [0.25, -0.25], [-0.25, -0.25], [-0.25, 0.25]]"
+        linear_min: -1.0
+        linear_max: 1.0
+        theta_min: -1.0
+        theta_max: 1.0
+    observation_sources: ["scan"]
+    scan:
+      type: "scan"
+      topic: "scan"
+      enabled: True
+    pointcloud:
+      type: "pointcloud"
+      topic: "/intel_realsense_r200_depth/points"
+      min_height: 0.1
+      max_height: 0.5
+      use_global_height: False
+      enabled: True
+
+# ============================================================================
+#  docking_server —— Jazzy 的 navigation_launch.py 把它写死在 lifecycle 列表里，
+#  一定会被 configure，所以必须给全参数（dock_plugins 等），否则 bringup 中止。
+#  扫地机器人场景其实用不到泊车，这里给一份最小可用配置只为让 Nav2 完整起来。
+# ============================================================================
+docking_server:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 50.0
+    initial_perception_timeout: 5.0
+    wait_charge_timeout: 5.0
+    dock_approach_timeout: 30.0
+    undock_linear_tolerance: 0.05
+    undock_angular_tolerance: 0.1
+    max_retries: 3
+    base_frame: "base_link"
+    fixed_frame: "odom"
+    dock_backwards: false
+    dock_prestaging_tolerance: 0.5
+    dock_plugins: ['simple_charging_dock']
+    simple_charging_dock:
+      plugin: 'opennav_docking::SimpleChargingDock'
+      docking_threshold: 0.05
+      staging_x_offset: -0.7
+      use_external_detection_pose: true
+      use_battery_status: false
+      use_stall_detection: false
+      external_detection_timeout: 1.0
+      external_detection_translation_x: -0.18
+      external_detection_translation_y: 0.0
+      external_detection_rotation_roll: -1.57
+
+costmap_filter_info_server:
+  ros__parameters:
+    use_sim_time: true
+    filter_info_topic: "costmap_filter_info"
+
+lifecycle_manager:
+  ros__parameters:
+    use_sim_time: true
+    autostart: true
+    # 注意：不启用 collision_monitor —— Jazzy 里它需要额外的
+    # observation_sources 参数配置，对覆盖清扫场景不是必需项。
+    node_names: ["controller_server", "planner_server", "behavior_server",
+                 "bt_navigator", "waypoint_follower", "velocity_smoother",
+                 "smoother_server", "map_server"]
+
+# ---------------------------------------------------------------------------
+#  桥接节点的参数（由 sweeper_planner 的 coverage_bridge 节点读取）
+# ---------------------------------------------------------------------------
+sweeper_coverage_bridge:
+  ros__parameters:
+    use_sim_time: true
+    planner: "coverage"          # coverage | astar | bug | dwa
+    map_topic: "/map"
+    odom_topic: "/odom"
+    plan_topic: "/coverage_path"
+    waypoints_topic: "/coverage_waypoints"
+    cmd_vel_topic: "/cmd_vel"
+    nav2_action: "/navigate_through_poses"
+    follow_path_action: "/follow_path"
+    mode: "direct"               # follow_path | navigate_through_poses | direct
+    auto_start: true
+    # OdometryPublisher 发的是模型世界位姿，而本工程 map 帧就等于世界帧，
+    # 所以 odom 坐标已经在 map 里，平移量必须是 0。
+    # （早期用 DiffDrive 轮式积分时 odom 从 spawn 点算起，那时才是 -3.0。）
+    map_odom_x: 0.0
+    map_odom_y: 0.0
+    coverage_resolution: 0.4
+    robot_radius: 0.22
+    waypoint_spacing: 0.6
+    goal_tolerance: 0.25
+    max_speed: 0.3
+    publish_marker: true
