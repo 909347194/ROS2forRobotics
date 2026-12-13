@@ -260,5 +260,5 @@ def closing(s, txt, prs=None, y=6.78):
     hairline(s, y, M, CW, color=P["line2"])
     text(s, M, y + 0.10, CW - 1.4, 0.24, txt, size=10.5, color=P["faint"])
     n = len(prs.slides) if prs is not None else 0
-    text(s, W - M - 1.2, y + 0.10, 1.2, 0.24, f"{n:02d} / 26", size=10.0,
+    text(s, W - M - 1.2, y + 0.10, 1.2, 0.24, f"{n:02d} / 27", size=10.0,
          color=P["line"], align=PP_ALIGN.RIGHT)

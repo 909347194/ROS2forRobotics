@@ -88,6 +88,25 @@ def rect(s, x, y, w, h, fill=None, line=None, radius=False, line_w=0.75):
     return shp
 
 
+
+def _md(runs):
+    """把 **粗体** 标记展开成普通 run 序列。"""
+    out = []
+    for t, opt in runs:
+        if "**" in t:
+            parts = t.split("**")
+            for i, seg in enumerate(parts):
+                if not seg:
+                    continue
+                o = dict(opt)
+                if i % 2 == 1:
+                    o["bold"] = True
+                out.append((seg, o))
+        else:
+            out.append((t, opt))
+    return out
+
+
 def text(s, x, y, w, h, runs, size=13.5, color=None, bold=False,
          align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, font=FONT,
          line_spacing=1.15, space_after=0, wrap=True, margins=(0, 0, 0, 0)):
@@ -103,6 +122,7 @@ def text(s, x, y, w, h, runs, size=13.5, color=None, bold=False,
         runs = [(runs, {})]
     elif isinstance(runs, list) and runs and isinstance(runs[0], str):
         runs = [(r, {}) for r in runs]
+    runs = _md(runs)
     p = tf.paragraphs[0]
     p.alignment = align
     p.line_spacing = line_spacing
@@ -133,6 +153,7 @@ def paras(s, x, y, w, h, items, size=13.5, color=None, gap=6,
             runs = [(runs, {})]
         elif runs and isinstance(runs[0], str):
             runs = [(r, {}) for r in runs]
+        runs = _md(runs)
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         p.alignment = po.get("align", PP_ALIGN.LEFT)
         p.line_spacing = po.get("line_spacing", line_spacing)
