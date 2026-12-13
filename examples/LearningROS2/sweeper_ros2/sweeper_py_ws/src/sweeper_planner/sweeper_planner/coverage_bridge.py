@@ -37,6 +37,7 @@ from rclpy.qos import (QoSProfile, QoSDurabilityPolicy, QoSReliabilityPolicy,
 from geometry_msgs.msg import PoseStamped, Twist
 from nav2_msgs.action import FollowPath, NavigateThroughPoses
 from nav_msgs.msg import OccupancyGrid, Path, Odometry
+from sensor_msgs.msg import LaserScan
 from visualization_msgs.msg import Marker, MarkerArray
 
 from sweeper_planner.algorithm.coverage_grid import GridCoveragePlanner
@@ -83,6 +84,10 @@ class CoverageBridge(Node):
         self.robot_yaw = 0.0
         self.current_v = 0.0
         self.current_w = 0.0
+        self._tick = 0
+        self._anchor = None
+        self._recover = 0
+        self._turn_sign = 1
         self.plan_path = None            # nav_msgs/Path
         self.nav_poses = []              # 送给 Nav2 的 PoseStamped 列表
         self.nav_goal_handle = None
@@ -116,6 +121,12 @@ class CoverageBridge(Node):
         qos_latched = QoSProfile(depth=1)
         qos_latched.reliability = QoSReliabilityPolicy.RELIABLE
         qos_latched.durability = QoSDurabilityPolicy.TRANSIENT_LOCAL
+        # direct 模式要真正避障，必须把激光点喂给 DWA；否则它只认目标方向，
+        # 一头撞到墙上还在给前进速度。
+        self.scan_obs = None
+        self.create_subscription(LaserScan, '/scan', self._scan_cb,
+                                 qos_profile_sensor_data)
+
         self.plan_pub = self.create_publisher(
             Path, self.get_parameter('plan_topic').value, qos_latched)
         self.wp_pub = self.create_publisher(
@@ -127,8 +138,20 @@ class CoverageBridge(Node):
 
         # direct 模式用的 DWA 参数
         from sweeper_planner.algorithm.dwa import DWAConfig, dwa_control
-        self.dwa_cfg = DWAConfig(robot_radius=self.robot_radius, max_speed=0.3,
-                                 max_accel=1.2, predict_time=2.0)
+        # 采样分辨率必须调粗：默认 v_resolution=0.01、yaw_rate_resolution=0.1°
+        # 会枚举出上千条轨迹，Python 在 10 Hz 定时器里根本跑不完。
+        # 0.05 m/s × 2° 约 20 条轨迹，够用且实时。
+        # robot_radius 用 0.16 而不是参数里的 0.22：0.22 是覆盖算法做栅格
+        # 膨胀用的保守值，直接拿来当 DWA 的碰撞半径会让机器人在离墙 0.2m 时
+        # 所有轨迹都判碰撞（连原地转都不行），表现就是贴墙卡死。
+        self.dwa_cfg = DWAConfig(robot_radius=0.16, max_speed=0.3,
+                                 max_accel=1.2, predict_time=2.0,
+                                 v_resolution=0.05,
+                                 yaw_rate_resolution=math.radians(2.0),
+                                 # 目标吸引力调强、速度偏好调弱：
+                                 # 否则 DWA 偏爱"跑得快"而不是"朝着下一个扫线点"
+                                 to_goal_cost_gain=0.35,
+                                 speed_cost_gain=0.5)
         self.dwa_control = dwa_control
 
         self.get_logger().info(
@@ -178,6 +201,18 @@ class CoverageBridge(Node):
         # 同时记录 odom 实测速度，作为下一周期动态窗口的中心
         self.current_v = msg.twist.twist.linear.x
         self.current_w = msg.twist.twist.angular.z
+
+    def _scan_cb(self, msg):
+        """激光 -> base_link 帧下的障碍点（降采样 + 只留 2m 内）。"""
+        pts = []
+        n = len(msg.ranges)
+        step = max(1, n // 24)          # 360 点降到约 24 个方向
+        for i in range(0, n, step):
+            r = msg.ranges[i]
+            if math.isfinite(r) and msg.range_min < r < min(msg.range_max, 2.0):
+                a = msg.angle_min + i * msg.angle_increment
+                pts.append((r * math.cos(a), r * math.sin(a)))
+        self.scan_obs = np.array(pts) if pts else np.empty((0, 2))
 
     # ------------------------------------------------------------------
     def _odom_to_map(self, odom_xy):
@@ -360,7 +395,10 @@ class CoverageBridge(Node):
         """
         if self.plan_path is None or self.robot_pose is None:
             return
-        poses = self.plan_path.poses
+        # 用抽稀后的 waypoint（约 60 个、间距 0.6m）而不是 1617 点原始路径。
+        # 密集路径在拐角处会让 DWA 的 lookahead 目标频繁跳变，机器人反复
+        # 左右摆；稀疏点相当于给了 DWA 一个"路标序列"，跟踪稳定得多。
+        poses = self.nav_poses if len(self.nav_poses) > 1 else self.plan_path.poses
         rx, ry = self.robot_pose
         # 1) 找最近点索引
         nearest = 0
@@ -370,7 +408,9 @@ class CoverageBridge(Node):
             if d < best_d:
                 best_d, nearest = d, k
         # 2) 从最近点沿路径向前推进 lookahead（米），取前视点为目标
-        lookahead = 0.6
+        # 前视距离：太大会冲过扫线终点、贴到墙上转不出来；太小则容易原地摆。
+        # 0.35 在 0.4m 扫线间距下跟踪最稳。
+        lookahead = 0.35
         acc = 0.0
         target = poses[nearest]
         for k in range(nearest + 1, len(poses)):
@@ -399,14 +439,42 @@ class CoverageBridge(Node):
             pass
         goal = np.array([target.pose.position.x - ox,
                          target.pose.position.y - oy])
-        u, _ = self.dwa_control(x, self.dwa_cfg, goal, np.empty((0, 2)))
+        # 激光点从 base_link 转到 odom 帧，作为 DWA 的障碍输入
+        if self.scan_obs is not None and len(self.scan_obs):
+            c, sn = math.cos(self.robot_yaw), math.sin(self.robot_yaw)
+            ob = np.column_stack([
+                rx + self.scan_obs[:, 0] * c - self.scan_obs[:, 1] * sn,
+                ry + self.scan_obs[:, 0] * sn + self.scan_obs[:, 1] * c,
+            ])
+        else:
+            ob = np.empty((0, 2))
+        u, _ = self.dwa_control(x, self.dwa_cfg, goal, ob)
         # DWA 输出的是 odom 帧下的 (v, w)，而 map 帧相对 odom 只差平移
         # （无旋转），所以速度方向不需要再变换，可直接下发给底盘。
+        # 卡住恢复：用「位移」判断而不是「速度」。贴墙时 DWA 可能仍在输出
+        # 不小的前进速度，但机器人被墙顶住纹丝不动——只看速度永远判不出来。
+        # 每 2 秒（20 个 10Hz 周期）比一次实际位移，位移过小就强制倒车转向。
         t = Twist()
-        t.linear.x = float(u[0])
-        t.angular.z = float(u[1])
+        if self._recover > 0:
+            self._recover -= 1
+            t.linear.x = -0.20
+            t.angular.z = 0.8 * self._turn_sign
+            self.get_logger().info('倒车恢复中', throttle_duration_sec=1.0)
+        else:
+            self._tick += 1
+            if self._tick % 20 == 0:
+                if self._anchor is not None:
+                    moved = math.hypot(rx - self._anchor[0], ry - self._anchor[1])
+                    if moved < 0.08:
+                        self._recover = 14      # 倒车 1.4 秒
+                        self._turn_sign = -self._turn_sign
+                        self.get_logger().warn(
+                            f'2 秒只走了 {moved:.3f}m，判定卡住 -> 倒车转向')
+                self._anchor = (rx, ry)
+            t.linear.x = float(u[0])
+            t.angular.z = float(u[1])
         self.cmd_pub.publish(t)
-        self.current_v, self.current_w = float(u[0]), float(u[1])
+        self.current_v, self.current_w = float(t.linear.x), float(t.angular.z)
 
 
 def main(args=None):
