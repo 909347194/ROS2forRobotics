@@ -1,4 +1,8 @@
-"""生成 11B-扫地机器人DWA.pptx（详细版，页数不限）。
+"""生成 11B-扫地机器人DWA.pptx 的基础页（详细版，页数不限）。
+
+注意：docs 下最终交付的课件在基础页之外还有手工加工的页面（参考资料分析、
+真机实测等），因此本脚本的输出页数会少于最终 PPTX。要增删页面请优先
+在最终 PPTX 上用 python-pptx 做增量修改，不要直接重跑本脚本覆盖。
 
 结构：Python 为主线在前（环境→目录→每个节点→launch→编译运行→调试），
 C++ 对照在后半（一一对应 + pluginlib 插件），DWA 原理与收尾最后。
@@ -161,10 +165,11 @@ for i, (t, sub) in enumerate([
     ("环境与工程", "apt / rosdep / 工作空间 / 五个功能包"),
     ("Python 主线", "消息 · 描述 · 仿真 · 导航 · 启动，逐文件落地"),
     ("编译与运行", "colcon build · 一键启动 · 实测数据流"),
+    ("覆盖规划与 Nav2 集成", "弓字形扫线 · waypoint 喂进导航栈 · rviz 实测"),
     ("C++ 对照", "一一对应的节点 + pluginlib 自定义 DWA critic"),
     ("DWA 原理与收尾", "速度采样 · 轨迹评分 · 调参 · 常见坑"),
 ]):
-    yy = 3.42 + i * 0.72
+    yy = 3.18 + i * 0.66
     rect(s, 0.72, yy, 0.52, 0.52, fill=C["blue"], radius=True)
     text(s, 0.72, yy + 0.06, 0.52, 0.34, f"{i+1:02d}", size=13, color=C["white"],
          bold=True, align=PP_ALIGN.CENTER)
@@ -952,6 +957,203 @@ callout(s, 0.62, 6.35, 12.08, 0.65,
         [("铁律：", {"color": C["blue"], "bold": True}),
          ("DWA 参数强耦合，同时改多个就不知道哪个起作用。每次只动一个、用 bag 回放同一场景对比，才能收敛。", {})],
         tone="blue", size=11.0)
+
+# ============================================================
+# PART 3.5 覆盖规划与 Nav2 集成
+# ============================================================
+
+
+def png_pic(s, x, y, w, path, h=None):
+    """插入 PNG 图片（decklib 的 svg_pic 只吃 SVG，这里直接走 python-pptx）。"""
+    from pptx.util import Inches as _In
+    if h is not None:
+        return s.shapes.add_picture(path, _In(x), _In(y),
+                                    width=_In(w), height=_In(h))
+    return s.shapes.add_picture(path, _In(x), _In(y), width=_In(w))
+
+
+ASSETS = os.path.join(os.path.dirname(__file__), "..", "docs",
+                      "LearningROS2", "assets")
+
+# ---- 30b 双工作空间与算法映射 ----
+s, y = newpage("覆盖规划", "工程重构：Python / C++ 双工作空间，算法层一一对应")
+shcode(s, 0.62, 1.30, 6.05, """sweeper_ros2/
+├── sweeper_py_ws/              # 主线：rclpy
+│   └── src/
+│       ├── sweeper_msgs/           # 自定义消息
+│       ├── sweeper_description/    # URDF + nav2_params
+│       ├── sweeper_sim/            # 房间 SDF + 地图
+│       ├── sweeper_planner/        # 算法层（纯函数）
+│       │   └── algorithm/
+│       │       ├── astar.py
+│       │       ├── bug.py
+│       │       ├── dwa.py
+│       │       └── coverage_grid.py
+│       ├── sweeper_nav/            # 导航节点
+│       └── sweeper_bringup/        # launch / rviz / bridge
+└── sweeper_cpp_ws/             # 对照：rclcpp
+    └── src/  ...同名包，一一对应""", size=8.2)
+text(s, 0.62, 4.05, 6.05, 0.30, "算法层为什么单独抽出来", size=12.0,
+     color=C["navy"], bold=True)
+paras(s, 0.62, 4.42, 6.05, 2.30, [
+    ("algorithm/ 里全是纯函数：输入栅格与位姿，输出路径点，不 import rclpy。",
+     {"color": C["gray"], "size": 10.4}),
+    ("好处有三个：① 能脱离 ROS 单独跑单测；② Python 与 C++ 两版可以直接对拍同一组数据；"
+     "③ 换算法（A*→Bug→覆盖）只改一行 import，ROS 侧代码不动。",
+     {"color": C["gray"], "size": 10.4}),
+    ("coverage_bridge.py 是唯一的「接缝」节点：它把算法输出翻译成 Nav2 的 action goal，"
+     "算法层因此不必知道 Nav2 的存在。",
+     {"color": C["gray"], "size": 10.4}),
+], size=10.4, gap=6)
+
+table(s, 6.95, 1.30, 5.75, [1.20, 2.55, 2.00], [
+    ["算法", "PythonRobotics 原目录", "本工程文件"],
+    ["A*", "PathPlanning/AStar", "astar.py / astar.cpp"],
+    ["Bug 族", "PathPlanning/BugPlanning", "bug.py / bug.cpp"],
+    ["DWA", "PathPlanning/DynamicWindow", "dwa.py / dwa.cpp"],
+    ["覆盖", "PathPlanning/GridBasedSweepCPP", "coverage_grid.py / .cpp"],
+], size=8.8, row_h=0.72)
+callout(s, 6.95, 5.00, 5.75, 1.75,
+        [("移植而不是照抄：", {"color": C["blue"], "bold": True}),
+         ("PythonRobotics 是教学脚本，直接 import 进来会在 ROS 回调里阻塞。本工程把每个算法重写成"
+          "「输入 numpy 数组、输出 numpy 数组」的纯函数，再用一层薄包装接进节点——这样既能单测，"
+          "也能被 C++ 版逐行对照。", {})],
+        tone="blue", size=10.2)
+
+# ---- 30c 覆盖算法 ----
+s, y = newpage("覆盖规划", "弓字形覆盖：把房间拆成一条条扫线再连起来")
+steps_strip(s, 1.28, [
+    ("① 栅格化", "OccupancyGrid → 0/1", C["blue"]),
+    ("② 切扫线", "按间距分行", GREEN),
+    ("③ 找空闲段", "连续空格成段", AMBER),
+    ("④ 蛇形 + 连接", "段内往返、段间 BFS", PURPLE),
+], h=0.92)
+pycode(s, 0.62, 2.42, 6.05, """# ① 地图 -> 布尔栅格（True = 可通行）
+grid = np.array(msg.data).reshape(h, w) == 0
+
+# ② 按 sweep_resolution 切行：每行取一条扫线
+step = max(1, int(round(sweep_res / msg.info.resolution)))
+for r in range(0, h, step):
+    row = grid[r]
+    # ③ 把这一行的连续 True 切成若干段
+    segs = split_runs(row)
+    # ④ 奇数行反向 -> 蛇形，不用每行都跑回起点
+    if (r // step) % 2 == 1:
+        segs = segs[::-1]
+    for seg in segs:
+        path.extend(seg)""", size=8.6)
+
+text(s, 0.62, 5.55, 6.05, 0.30, "段与段之间怎么接", size=12.0,
+     color=C["navy"], bold=True)
+paras(s, 0.62, 5.92, 6.05, 1.25, [
+    ("一条扫线走完，下一条扫线可能被障碍箱隔开。直接在段尾和段首之间连直线会横穿障碍，"
+     "所以在空闲栅格上跑一次 BFS，把每段的终点接到下一段的起点，路径因此会绕开箱子。",
+     {"color": C["gray"], "size": 10.2}),
+], size=10.2, gap=6)
+
+# 右侧：实测数据卡
+rect(s, 6.95, 1.28, 5.75, 5.90, fill=C["card_bg"], radius=True)
+text(s, 7.22, 1.50, 5.20, 0.32, "实测：8.4 × 8.4 m 房间，三个障碍箱", size=12.0,
+     color=C["navy"], bold=True)
+for i, (k, v, sub) in enumerate([
+    ("1617", "路径点", "相邻点间距约 0.10 m"),
+    ("159.02 m", "路径总长", "扫线间距 0.4 m"),
+    ("100 %", "覆盖率", "所有可达空闲栅格全部扫到"),
+    ("0 次", "横穿障碍", "段间 BFS 连接生效"),
+]):
+    ty = 2.02 + i * 1.02
+    rect(s, 7.22, ty, 5.20, 0.88, fill=C["white"], line=C["line"], radius=True)
+    text(s, 7.42, ty + 0.10, 1.75, 0.42, v, size=15.5, color=C["blue"], bold=True)
+    text(s, 9.15, ty + 0.12, 3.10, 0.28, k, size=10.6, color=C["ink"], bold=True)
+    text(s, 9.15, ty + 0.46, 3.10, 0.28, sub, size=9.2, color=C["gray"])
+text(s, 7.22, 6.25, 5.20, 0.55,
+     "sweep_resolution 是唯一要调的参数：调小扫得更密但路径更长，"
+     "调大则可能漏扫窄缝。", size=9.6, color=C["gray"], line_spacing=1.25)
+
+# ---- 30d Nav2 集成链路 ----
+s, y = newpage("覆盖规划", "把覆盖路径喂进 Nav2：一条 action 打通算法与导航栈")
+steps_strip(s, 1.28, [
+    ("覆盖算法", "纯函数算出\n1617 点 Path", C["blue"]),
+    ("coverage_bridge", "打包成\nFollowPath goal", GREEN),
+    ("controller_server", "DWB 采样\n+ 轨迹评分", AMBER),
+    ("velocity_smoother", "限加速度\n平滑输出", PURPLE),
+    ("Gazebo", "/cmd_vel\n驱动轮子", CYAN),
+], h=1.00)
+
+# 三种模式：手绘行卡片。表格在部分渲染器里会与其它元素错位，用形状更稳。
+ty = 2.52
+for name, act, who, use, col in [
+    ("follow_path", "/follow_path", "controller_server (DWB)",
+     "整条覆盖路径一次交给 DWA，最直观地演示「算法输出 → 局部控制器」", C["blue"]),
+    ("navigate_through_poses", "/navigate_through_poses", "bt_navigator + planner",
+     "只给关键 waypoint，每段由 Nav2 重新全局规划，最贴近真实导航", GREEN),
+    ("direct", "不发 action", "节点自带 DWA",
+     "Nav2 没起来时验证算法本身，直接发 /cmd_vel", PURPLE),
+]:
+    rect(s, 0.62, ty, 12.08, 0.92, fill=C["card_bg"], radius=True)
+    rect(s, 0.62, ty, 0.06, 0.92, fill=col)
+    text(s, 0.84, ty + 0.11, 2.55, 0.26, name, size=9.8, color=col, bold=True, font=MONO)
+    text(s, 0.84, ty + 0.48, 2.55, 0.26, "mode 参数", size=8.4, color=C["gray_foot"])
+    text(s, 3.50, ty + 0.11, 2.70, 0.26, act, size=9.2, color=C["ink"], bold=True, font=MONO)
+    text(s, 3.50, ty + 0.48, 2.70, 0.26, "action 名字", size=8.4, color=C["gray_foot"])
+    text(s, 6.35, ty + 0.11, 2.55, 0.26, who, size=9.2, color=C["ink"], bold=True)
+    text(s, 6.35, ty + 0.48, 2.55, 0.26, "谁在跟踪路径", size=8.4, color=C["gray_foot"])
+    text(s, 9.05, ty + 0.14, 3.45, 0.66, use, size=9.0, color=C["gray"], line_spacing=1.18)
+    ty += 1.00
+
+callout(s, 0.62, 5.72, 5.95, 1.35,
+        [("接缝在哪：", {"color": C["blue"], "bold": True}),
+         ("coverage_bridge 只做三件事——把 OccupancyGrid 转成 numpy、调算法、把结果打包成 "
+          "PoseStamped 数组。Nav2 换版本、换控制器，这个节点都不用改。", {})],
+        tone="blue", size=10.2)
+callout(s, 6.75, 5.72, 5.95, 1.35,
+        [("为什么还要 velocity_smoother：", {"color": C["blue"], "bold": True}),
+         ("DWB 每 20 Hz 直接给速度，加速度是阶跃的，真机会打滑、仿真会抖。"
+          "smoother 按 max_accel 限幅后才下发给底盘。", {})],
+        tone="blue", size=10.2)
+
+# ---- 30e rviz 实测 ----
+s, y = newpage("覆盖规划", "实测：rviz 里的弓字形路径、实时激光与机器人位姿")
+png_pic(s, 0.62, 1.30, 7.15, os.path.join(ASSETS, "11b_rviz_coverage.png"))
+rect(s, 7.95, 1.30, 4.75, 5.85, fill=C["card_bg"], radius=True)
+text(s, 8.18, 1.50, 4.30, 0.30, "这张图里能看到什么", size=12.0,
+     color=C["navy"], bold=True)
+for i, (t, d, col) in enumerate([
+    ("青色弓字形", "覆盖算法输出的 1617 点路径，绕开三个黑色障碍箱", C["blue2"]),
+    ("红色散点", "360° 激光实时扫描，贴着四面墙与箱子", "D93025"),
+    ("蓝色方块", "机器人当前位姿，由真值里程计给出", C["blue"]),
+    ("灰色底图", "map_server 发布的 OccupancyGrid", C["gray"]),
+]):
+    ty = 1.95 + i * 1.05
+    rect(s, 8.18, ty, 0.10, 0.72, fill=col)
+    text(s, 8.42, ty + 0.02, 4.05, 0.28, t, size=10.8, color=C["ink"], bold=True)
+    text(s, 8.42, ty + 0.34, 4.05, 0.42, d, size=9.4, color=C["gray"],
+         line_spacing=1.2)
+rect(s, 8.18, 6.15, 4.30, 0.75, fill=C["white"], line=C["line"], radius=True)
+text(s, 8.36, 6.24, 4.00, 0.26, "巡航速度 0.30 m/s · 激光 360°/3.3 Hz",
+     size=9.8, color=C["blue"], bold=True)
+text(s, 8.36, 6.55, 4.00, 0.26, "rviz Fixed Frame = map，Add: Map/LaserScan/Path/RobotModel",
+     size=8.6, color=C["gray"])
+
+# ---- 30f 仿真联调踩坑 ----
+s, y = newpage("覆盖规划", "仿真联调踩过的五个坑（每一个都卡过一整天）")
+pitfall_rows(s, 1.22, [
+    ("/clock 没桥 → 所有定时器停摆",
+     "全部节点 use_sim_time:=true，但 gz_bridge.yaml 里漏了 /clock。ROS 时间冻结，"
+     "coverage_bridge 的 1 Hz 规划定时器一次都不触发，日志里只有「收到地图」没有「规划完成」。"),
+    ("模型几何不自洽 → 机器人前倾 19.5°",
+     "轮心高度写成 -base_hgt/2，但轮半径是 0.05、base_link 只在 0.06 —— 轮子陷进地面 3 cm、"
+     "万向球却悬空 2 cm。Gazebo 把车顶起来后整車前倾，激光扫到地面，rviz 里出现一条穿墙的红线。"),
+    ("轮式里程计打滑 → odom 漂 0.8 m",
+     "DiffDrive 靠轮速积分，小轮子一打滑位姿就飞。改用 OdometryPublisher 读模型真值位姿，"
+     "轮式里程计改名 /odom_wheel 只用于教学对比。"),
+    ("/plan 被 Nav2 占用 → 覆盖路径看不见",
+     "planner_server 也在发 /plan（Volatile），和覆盖桥接的 latched 消息 QoS 不兼容，"
+     "rviz 只收到 Nav2 那条。覆盖路径改用独立话题 /coverage_path。"),
+    ("路径只发一次 + Volatile → rviz 后启动看不到",
+     "路径在规划完成时发一次就完了。改成 TRANSIENT_LOCAL（latched）后，"
+     "任何后连上的 rviz、ros2 bag record 都能立刻拿到完整路径。"),
+], pitch=1.12, h=1.00)
 
 # ============================================================
 # PART 4 C++ 对照（后半）
