@@ -13,7 +13,7 @@ from decklib import (W, H, M, CW, EMU, _rgb, blank, rect, text, paras,
                      code_block, callout as _callout_old, std_note,
                      _tokenize, _tokenize_py, KIND_COLOR, KIND_COLOR_LIGHT)
 from pptx.util import Inches, Pt
-from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR, MSO_AUTO_SIZE
 from pptx.enum.text import MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 
@@ -184,6 +184,7 @@ def code(s, x, y, w, text_str, size=10.2, line_pt=None, highlight=None,
                               Inches(w - 0.30), Inches(h - 0.18))
     tf = tb.text_frame
     tf.word_wrap = False
+    tf.auto_size = MSO_AUTO_SIZE.NONE
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     for li, line in enumerate(lines_):
         p_ = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
@@ -255,10 +256,10 @@ def section(prs, num, name, points, lecture="E20"):
 _PAGE_N = {"i": 0}
 
 
-def closing(s, txt, prs=None, y=6.78):
+def closing(s, txt, prs=None, y=6.78, total=27):
     """页脚：一条细线 + 一句本页要点 + 页码。"""
     hairline(s, y, M, CW, color=P["line2"])
     text(s, M, y + 0.10, CW - 1.4, 0.24, txt, size=10.5, color=P["faint"])
     n = len(prs.slides) if prs is not None else 0
-    text(s, W - M - 1.2, y + 0.10, 1.2, 0.24, f"{n:02d} / 27", size=10.0,
+    text(s, W - M - 1.2, y + 0.10, 1.2, 0.24, f"{n:02d} / {total}", size=10.0,
          color=P["line"], align=PP_ALIGN.RIGHT)

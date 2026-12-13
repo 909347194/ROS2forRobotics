@@ -20,7 +20,7 @@
 └── 模块 F  进阶        22–23   Eigen 数学、性能与部署
 ```
 
-共 **24 讲**（645 页）+ **4 个实战项目**（P1–P4，60 页），每讲按 50 分钟设计。
+共 **24 讲**（673 页）+ **4 个实战项目**（P1–P4，60 页），每讲按 50 分钟设计。
 
 CMake 分两段：**A05** 讲四个常用命令，此后所有练习都用 CMake 组织；**D17** 讲依赖、导出与 `find_package`。
 
@@ -283,11 +283,12 @@ CMake 分两段：**A05** 讲四个常用命令，此后所有练习都用 CMake
 
 | 项 | 内容 |
 |---|---|
-| 核心内容 | tf2 广播与监听、`lookupTransform` 时机与超时；坐标链与 `frame_id` 规范；`message_filters` 时间同步；`pluginlib` 注册宏与 `plugin_description.xml`；写一个 Nav2 控制器插件；Component 容器化与进程内通信 |
-| 代码演示 | 自定义控制器插件被 Nav2 加载并生效；用 component 把三个节点装进一个进程 |
-| 重点 | 插件是 ROS2 生态的扩展方式，读懂宏就看懂整个 Nav2 |
+| 核心内容 | tf2 是「一棵树 + 两条时间轴」：`Buffer` 只留 10 s，断链（`Connectivity`）与过期（`Extrapolation`）是两类完全不同的错；`lookupTransform` 第三参数（0 / `stamp` / `stamp`+timeout）分别对应「最新 / 那一刻 / 等一等」；四段坐标链的负责人；`message_filters` 的 `ApproximateTime` 与 `ExactTime`。pluginlib 三件套（基类、实现+宏、`plugin_description.xml`）与 `package.xml` 的 `<export>`；六步加载链与四类日志关键词的对应；`nav2_core::Controller` 的五个钩子。component 容器的机制、零拷贝三个必要条件、合进程的三件代价 |
+| 代码演示 | 输出参数换一个 `plugin` 字段就在两种控制器之间切换（同一份 `.so`）；`tools/e21_lab/intra_process_lab.cpp` 量出「进程间两趟 memcpy vs 进程内移交」：2 MB 消息在 30 Hz 下占 4.7% 周期，8 MB 到 19.3%，而 28 KB 栅格地图不到 0.01 ms |
+| 重点 | 前二十讲都是「我调用别人」，这一讲开始「别人来加载我」；三样东西都是**约定**（坐标、名字、进程边界），不是算法 |
 | 页数 | 28 |
-| 坑 | tf 时间戳用 `now()` 而不是消息时间；插件类没导出导致加载失败 |
+| 坑 | tf 时间戳用 `now()` 而不是消息时间（查的是还没发生的变换）；插件宏写在匿名 namespace 里导致注册对象不导出；`path` 写成 `.so` 文件名；容器里所有节点用默认回调组 → 串行；`intra-process` 只开一端 |
+| 实测边界 | 本机装不了 ROS2，tf2 / pluginlib / component 的内容是接口与排错行为，未编数字；唯一实测是零拷贝搬运成本（`tools/e21_lab/`，三次运行波动 < 1%） |
 
 ### 模块 F · 进阶（22–23）
 
