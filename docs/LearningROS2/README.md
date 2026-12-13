@@ -28,15 +28,9 @@
 | 09 | 机器人建模与仿真 | URDF/Xacro 建模、Gazebo Harmonic 仿真（`ros_gz_sim` / `ros_gz_bridge`）、传感器仿真、模型与 ROS2 集成 | 28 | [PPT](09-机器人建模与仿真.pptx) |
 | 10 | ROS2 编程进阶 | Python/C++ 客户端库差异、生命周期节点、组件 Component、多线程执行器、最佳实践 | 28 | [PPT](10-ROS2编程进阶.pptx) |
 | **11A** | 实战：系统集成全景 | 从零搭一个多节点系统、launch 组织、参数与配置分层、调试与部署 | 22 | [PPT](11A-系统集成全景.pptx) |
-| **11B** | 实战：扫地机器人 DWA | 差速底盘上的 DWA 局部规划；**Python 主线 + C++ 对照两套可运行工程**，从环境/目录/节点/launch 到编译运行；新增**概念呼应**专题回扣第 03–10 讲、**参考资料分析**（6 个真实开源项目 + 全覆盖路径规划横评）、**真机实测配图**（Gazebo 实景截图 + /scan 激光数据 + 真实运动轨迹）、**覆盖规划与 Nav2 集成**（覆盖 waypoint 喂进 FollowPath），已在真实 Jazzy 上验证 | 64 | [PPT](11B-扫地机器人DWA.pptx) · [工程](../../examples/LearningROS2/11B-sweeper/) |
+| **11B** | 实战：扫地机器人 DWA | 差速底盘上的 DWA 局部规划；**Python 主线 + C++ 对照两套可运行工程**，从环境/目录/节点/launch 到编译运行；新增**概念呼应**专题回扣第 03–10 讲、**参考资料分析**（6 个真实开源项目 + 全覆盖路径规划横评）、**真机实测配图**（Gazebo 实景截图 + /scan 激光数据 + 真实运动轨迹）、**覆盖规划与 Nav2 集成**（覆盖 waypoint 喂进 FollowPath），已在真实 Jazzy 上验证 | 64 | [PPT](11B-扫地机器人DWA.pptx) |
 | **11C** | 实战：低空无人机 RRT | 四旋翼上的 RRT 全局规划，构型空间、采样与碰撞检测 | 26 | [PPT](11C-低空无人机RRT.pptx) |
 | **13** | 实战：扫地机器人规划算法 | 四层规划栈（覆盖 / 转场 / 执行 / 兜底）、三种覆盖策略实测对比、Python 与 C++ 同场景性能、ROS2 / Nav2 / rviz2 / Gazebo 的协作关系 | 15 | [PPT](13-扫地机器人规划算法.pptx) |
-
-> **扫地机器人重构工程** [`../../examples/LearningROS2/sweeper_ros2/`](../../examples/LearningROS2/sweeper_ros2/)：
-> 对标 [PythonRobotics/PathPlanning](https://github.com/AtsushiSakai/PythonRobotics/tree/master/PathPlanning)，
-> 把 **A\* / Bug 族 / DWA / 覆盖 CPP** 四算法拆成**纯算法层**，装入两个独立 colcon 工作空间
-> （`sweeper_py_ws` Python 主线 + `sweeper_cpp_ws` C++ 对照），接口完全一致、真机 Jazzy 双编译双验证通过。
-> 详见工程内 `README.md`（含设计总纲、算法对照表、学习路线、一键验证脚本）。
 
 > 第 08 讲插在「开发工具链」与「建模与仿真」之间：先讲清机器人自身的位姿关系，
 > 再用 URDF 把它描述出来，顺序上更顺。
@@ -102,17 +96,14 @@
 - **真机实测配图（3 页，参考资料之后）**：全部来自真实 Gazebo Harmonic 8.15 仿真，不是示意图——
   ① 房间场景与差速机器人特写实景截图；② `/scan` 话题真实一帧（360 测距点）的极坐标图与笛卡尔点云图；
   ③ 从 Gazebo 位姿话题采集 600 帧的真实运动轨迹。每页底部说明都回扣前讲（04 通信 / 07 工具链 / 09 建模），
-  呼应「先看图、再看数、最后读代码」的调试口诀。原始图片与数据见工程 `verify/media/`。
+  呼应「先看图、再看数、最后读代码」的调试口诀。
 - **覆盖规划与 Nav2 集成（5 页，实测配图之后）**：从「单点 DWA 局部避障」推到「整屋覆盖」——
   栅格覆盖算法产出有序 waypoint 序列，经 `coverage_bridge` 逐点喂进 Nav2 `FollowPath` action；
   含覆盖结果对比图（刷盘扫过面积随密度提升）、Nav2 全链路（controller_server / planner_server / bt_navigator）
   启动与 rviz2 实时显示、贴墙卡住的判定与倒车自恢复。已在仿真里跑通「规划 → 跟随 → 覆盖率统计」闭环。
 - DWA 原理与收尾最后。
-- **两套可运行工程**：[`../../examples/LearningROS2/11B-sweeper/`](../../examples/LearningROS2/11B-sweeper/)，
-  `python/` 与 `cpp/` 各是一个 colcon 工作区，环境/目录/参数/launch 完全相同，只有节点实现语言不同。
 - **真机验证**：两套工程均在 Ubuntu 24.04 + ROS2 Jazzy 上 `colcon build` 通过；自定义 msg/srv
   生成、三个节点启动、异步服务链路、Gazebo 8.15.0 headless 加载世界均实测通过。
-  验证记录见工程内 `verify/`。
 - 实测发现并已回写课件/代码的三个坑：ament_python 缺 `setup.cfg` 导致 `ros2 run`
   找不到节点；Jazzy 的 `TrajectoryCritic` 需覆盖 `onInit()`（`node_` 是 WeakPtr、
   `Trajectory2D.poses` 直接 `.x/.y`）；SIGTERM 后不能重复 `rclpy.shutdown()`。

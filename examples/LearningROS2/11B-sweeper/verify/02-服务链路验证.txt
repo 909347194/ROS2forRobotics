@@ -1,7 +1,0 @@
-=== 服务端收到 ===
-[INFO] [1797089044.595400810] [fake_clean_server]: GOT zone living_room
-[INFO] [1797089045.965221414] [fake_clean_server]: GOT zone living_room
-=== 调度器日志 ===
-[INFO] [1797089037.977359299] [cleaning_controller]: cleaning_controller up: 2 zones, low battery threshold 20.0%
-[INFO] [1797089045.965089848] [cleaning_controller]: dispatched zone: living_room
-[INFO] [1797089045.965881558] [cleaning_controller]: zone living_room accepted: zone queued
