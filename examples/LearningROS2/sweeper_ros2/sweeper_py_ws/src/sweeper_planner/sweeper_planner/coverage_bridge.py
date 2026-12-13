@@ -263,10 +263,15 @@ class CoverageBridge(Node):
             return None
 
         length = planner.path_length(xs, ys)
-        ratio = planner.coverage_ratio(xs, ys)
+        # 覆盖率按「可服务区」口径：分母用机身真实半径判可达，
+        # 并扣掉贴墙的沿墙带；效率 = 理想无缝下界 / 实际路程。
+        m = planner.service_metrics(xs, ys)
         self.get_logger().info(
             f'覆盖规划完成: {len(xs)} 点, 路径长 {length:.2f}m, '
-            f'覆盖率 {ratio*100:.1f}%, 起点=({xs[0]:.2f}, {ys[0]:.2f})')
+            f'覆盖率 {m["coverage"]*100:.1f}% (可服务区 {m["service_area"]:.2f} m2), '
+            f'沿墙带 {m["edge_coverage"]*100:.1f}%, '
+            f'效率 {m["efficiency"]:.2f}, 转弯 {m["turns"]} 次, '
+            f'起点=({xs[0]:.2f}, {ys[0]:.2f})')
 
         # ---- 打包成 nav_msgs/Path ----
         path = Path()
