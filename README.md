@@ -6,20 +6,12 @@
 
 | 课程 | 目录 | 语言 | 内容 |
 |---|---|---|---|
-| **LearningROS2** | [`docs/LearningROS2/`](docs/LearningROS2/) | Python | ROS2 概念主线：节点、通信、工具链、建模与三个实战（15 份课件 · 343 页） |
+| **LearningROS2** | [`docs/LearningROS2/`](docs/LearningROS2/) | Python | ROS2 概念主线：节点、通信、工具链、建模与四个实战（16 份课件 · 358 页） |
 | **LearningCPP** | [`docs/LearningCPP/`](docs/LearningCPP/) | C++ | 读懂并改写 ROS2 源码（24 讲 + 4 个实战项目） |
 | LearningLinux | `docs/LearningLinux/` | — | 规划中 |
 | LearningPython | `docs/LearningPython/` | — | 规划中 |
 
 主线是 ROS2，其余课程作为支撑：**Linux 是环境，Python 是概念验证，C++ 是实现**。
-
-## 项目讲解
-
-课程之外的成稿讲解，按主题独立成册，不混进课程大纲。
-
-| 讲解稿 | 目录 | 内容 |
-|---|---|---|
-| 扫地机器人规划算法：从 PythonRobotics 到 ROS2 落地 | [`docs/Projects/`](docs/Projects/) | 四层规划栈（覆盖 / 转场 / 执行 / 兜底）、三种覆盖策略实测对比、Python 与 C++ 同场景性能 |
 
 ## 约定
 
@@ -35,8 +27,7 @@ docs/
 ├── LearningROS2/     ROS2 概念主线（Python）
 ├── LearningCPP/      C++ 实现主线
 ├── LearningLinux/    规划中
-├── LearningPython/   规划中
-└── Projects/         成稿讲解（按主题，不属课程）
+└── LearningPython/   规划中
 ```
 
 ## 许可
