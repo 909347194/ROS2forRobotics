@@ -1,0 +1,92 @@
+=== 机器 ===
+g++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+vCPU: 2
+CPU:  Intel(R) Xeon(R) Platinum 8457C
+  L1d cache:                               96 KiB (2 instances)
+  L2 cache:                                4 MiB (2 instances)
+  L3 cache:                                195 MiB (2 instances)
+
+=== 1 流水线:朴素 → 去拷贝 → 换容器 → 预分配 ===
+点数 200000,输入 3.2 MB
+[v0 朴素]  191.84 ms  kept=59435 voxels=59435
+[v1 去拷贝]   26.93 ms  kept=59435 voxels=59435  (×7.12 vs v0)
+[v2 换容器]   14.02 ms  kept=59435 voxels=59435  (×1.92 vs v1)
+[v3 预分配]   11.70 ms  kept=59435 voxels=59435  (×1.20 vs v2, 总 ×16.39 vs v0)
+  v0: kept=59435 voxels=59435 counts=119595 free=142568 coord=127578081314059
+  v1: kept=59435 voxels=59435 counts=119595 free=142568 coord=127578081314059
+  v2: kept=59435 voxels=59435 counts=119595 free=142568 coord=127578081314059
+  v3: kept=59435 voxels=59435 counts=119595 free=142568 coord=127578081314059
+结果一致: 是(四版逐位相同)
+校验和: kept=59435 voxels=59435 counts=119595 free=142568 coord=127578081314059
+
+=== 2 AoS / SoA(2000 万点,320 MB,超过 L3) ===
+点数 20000000,每种布局 320.0 MB
+只读 z    : AoS 28.27 ms | SoA 14.04 ms  → SoA 快 2.01×
+流式读 xyz: AoS 32.78 ms | SoA 16.64 ms  → SoA 快 1.97×（AoS 还要拖进用不到的 intensity）
+随机取一点: AoS 34.98 ms | SoA 104.69 ms  → AoS 快 2.99×（一个点 = 1 条 line 对 3 条）
+结论: 布局要跟着「最热的那个循环读什么」走,不是跟着「结构体好不好看」走
+
+=== 3 每点 new vs 对象池 vs 预留(20 万点) ===
+点数 200000
+A 每点 new/delete   :    6.88 ms
+B unique_ptr 链表   :    4.07 ms  (1.69× vs A —— 同样是 20 万次分配)
+C 对象池(一次分配):    0.98 ms  (7.00× vs A)
+D push_back 不预留  :    3.56 ms
+D push_back 预留    :    1.60 ms  (2.22× —— 差的那部分是 18 次 realloc + 搬 3.2 MB×n)
+
+=== 4 顺序数组 vs 随机链 vs 预取 vs 批处理(1200 万节点) ===
+节点 12000000,工作集 192 MB(单节点 16 B)
+S 顺序数组        :   18.79 ms
+R 随机链          : 2379.38 ms  → 慢 126.6×（同一个加法,只是地址不可预测）
+P 随机链+预取     : 2440.94 ms  → 比 R 快 0.97×（只提前 1 步,也够藏一次 DRAM 延迟）
+M 索引表+批 8     :  237.49 ms  → 比 R 快 10.0×（把一条依赖链拆成 8 条独立访问）
+换算: 每节点 S=1.6 ns, R=198.3 ns  —— 差的那部分是等内存,不是算
+
+=== 5 同一份源码,五个编译选项 ===
+-- O0
+   sum        28.93 ms   (sink=2664172.750)
+   branch     47.29 ms   (sink=1333342.750)
+   branchless   52.69 ms   (sink=1333342.750)
+   heavy     331.80 ms   (sink=8.658)
+   dead       30.75 ms   (sink=0.000)
+-- O1
+   sum         5.10 ms   (sink=2664172.750)
+   branch     22.51 ms   (sink=1333342.750)
+   branchless    7.53 ms   (sink=1333342.750)
+   heavy      35.98 ms   (sink=8.658)
+   dead        3.49 ms   (sink=0.000)
+-- O2
+   sum         5.03 ms   (sink=2664172.750)
+   branch     23.33 ms   (sink=1333342.750)
+   branchless    9.80 ms   (sink=1333342.750)
+   heavy      20.44 ms   (sink=8.658)
+   dead        0.00 ms   (sink=0.000)
+-- O3
+   sum         4.71 ms   (sink=2664172.750)
+   branch     23.27 ms   (sink=1333342.750)
+   branchless    5.96 ms   (sink=1333342.750)
+   heavy      20.57 ms   (sink=8.658)
+   dead        0.00 ms   (sink=0.000)
+-- NAT
+   sum         5.34 ms   (sink=2664172.750)
+   branch     23.43 ms   (sink=1333342.750)
+   branchless    8.29 ms   (sink=1333342.750)
+   heavy      21.95 ms   (sink=8.659)
+   dead        0.00 ms   (sink=0.000)
+-- 向量化报告(GCC 11:-O2 不向量化,-O3 才开)
+   opt.cpp:53:42: optimized: loop vectorized using 16 byte vectors
+   opt.cpp:63:34: optimized: loop vectorized using 16 byte vectors
+   opt.cpp:77:34: optimized: loop vectorized using 16 byte vectors
+   opt.cpp:37:29: optimized: basic block part vectorized using 16 byte vectors
+
+=== 6 两个 vCPU 的真实并行度 ===
+A 归约 160 MB : 1 线程 28.90 ms | 2 线程 28.79 ms → 加速 1.00×（带宽受限,拿不到 2×）
+B 两核各自累加: 分开放 53.13 ms | 挨着放 53.19 ms → 假共享慢 1.00×
+硬件并发 2（这台云主机的 cgroup 配额是 2.0 CPU,但真并行度见上）
+cgroup cpu.max: 200000 100000
+
+=== 7 1 ms 定时的抖动(普通内核,非 PREEMPT_RT) ===
+sleep_for(1ms)         p50     55 µs  p95     58 µs  p99     85 µs  max   1294 µs  超 2×周期 0/1000
+sleep_until(+1ms)      p50     54 µs  p95     57 µs  p99     88 µs  max   1062 µs  超 2×周期 0/1000
+自旋等待(忙等)   p50      0 µs  p95   1770 µs  p99   2770 µs  max   3770 µs  超 2×周期 15/1000
+口径: 1000 个周期,1 ms 定时,单核绑核运行;普通内核 + 云主机,非 PREEMPT_RT

@@ -241,9 +241,9 @@ def section(prs, num, name, points, lecture="E20"):
     """章节页：大号编号 + 三条要点，靠留白分区。"""
     s = page(prs)
     text(s, M, 1.55, 3.0, 1.6, num, size=110, color=P["line"], bold=True)
-    text(s, M, 3.20, 7.4, 0.28, lecture, size=11.5, color=P["orange"], bold=True)
-    text(s, M, 3.46, 7.4, 0.62, name, size=30, color=P["green"], bold=True)
-    rect(s, M, 4.22, 0.9, 0.035, fill=P["orange"])
+    text(s, M, 3.34, 7.4, 0.28, lecture, size=11.5, color=P["orange"], bold=True)
+    text(s, M, 3.60, 7.4, 0.62, name, size=30, color=P["green"], bold=True)
+    rect(s, M, 4.34, 0.9, 0.035, fill=P["orange"])
     y = 1.62
     for i, (t, d) in enumerate(points, 1):
         text(s, 7.55, y, 0.6, 0.3, str(i).zfill(2), size=11, color=P["faint"], bold=True)
