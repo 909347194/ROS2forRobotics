@@ -1,0 +1,609 @@
+
+########## 01 move 语义 ##########
+== 一、const + std::move ==
+const Traced + std::move ->  期望:move,实际看下面
+  [cpy ctor]   const_obj
+
+== 二、移动后的源对象 ==
+after move: s.size()=0  s.empty()=1  d.size()=53
+reuse ok:  s="reuse"
+
+== 三、NRVO:返回时别写 std::move ==
+nrvo_ok(): 期望无输出
+nrvo_blocked(): 期望一次 [move ctor]
+  [move ctor]  a
+
+== 四、容器元素被 move 走之后 ==
+v.size()=3 v[1]=""(空但对象还在) taken="bbb"
+
+结论:std::move 只是 cast;能不能真移动,取决于(1)形参是不是 T&& (2)类型有没有移动构造 (3)对象不是 const
+
+########## 02 万能引用与 forward ##########
+== 一、推导结果 ==
+f(x)        -> lvalue-ref
+f(cx)       -> lvalue-ref
+f(3)        -> rvalue-ref
+f(std::move(x)) -> rvalue-ref
+auto&& u = x;  is_lvalue_ref=1
+
+== 二、进到函数体后,右值引用形参是左值 ==
+  layer_bad(Probe{}):
+    传到下一层(没用 forward):       [copy]
+  layer_good(Probe{}):
+    传到下一层(用了 forward):       [move]
+
+== 三、多层转发:漏一次 forward,后面全变拷贝 ==
+  relay_bad(Probe{}):
+    传到下一层(没用 forward):       [copy]
+  relay_good(Probe{}):
+    传到下一层(用了 forward):       [move]
+
+== 四、写错的两种形态 ==
+  const T&&  → 不是万能引用,实参必须是右值,且转发出去仍是 const
+  T&& + 给 T 显式指定 → 也不是万能引用,变成固定类型
+  (这两条只写在注释里,因为写错就直接编不过 —— 正是它们的危险之处:
+   能编过的那部分悄悄退化成拷贝)
+
+########## 03 切片与虚析构 ##########
+== 一、切片 ==
+  Base() 构造中,调虚函数 who():   who(): Base
+  Derived()
+按值传参后:
+  who(): Base
+  ~Base()
+传引用后:
+  who(): Derived
+sizeof(Base)=40 sizeof(Derived)=72(有虚函数 → 多一个 vptr)
+
+== 二、delete 基类指针,而基类析构不是虚的 ==
+  BadBase()
+  BadDerived()
+  ~BadBase()
+
+== 三、构造/析构期间调虚函数 ==
+构造 Derived 的 d 期间,Base() 里调 virtual who() 会是谁?看上面第一行输出
+
+== 四、正确写法 ==
+  Base() 构造中,调虚函数 who():   who(): Base
+  Derived()
+  who(): Derived
+  ~Derived()
+  ~Base()
+
+结论:①多态基类必须有 virtual ~Base()
+      ②容器/函数参数按引用或指针,别按值
+      ③构造/析构里不要调虚函数做初始化,那时派生部分还不存在
+  ~Derived()
+  ~Base()
+
+########## 04 初始化/析构顺序(含 -Wreorder 警告) ##########
+--- g++ -Wreorder 的告警原文:
+  /tmp/reorder.cpp: In constructor ‘Order::Order()’:
+  /tmp/reorder.cpp:4:23: warning: ‘Order::c’ will be initialized after [-Wreorder]
+      4 |     N a{"a"}, b{"b"}, c{"c"};
+        |                       ^
+  /tmp/reorder.cpp:4:15: warning:   ‘N Order::b’ [-Wreorder]
+      4 |     N a{"a"}, b{"b"}, c{"c"};
+        |               ^
+  /tmp/reorder.cpp:5:5: warning:   when initialized here [-Wreorder]
+      5 |     Order() : c("c"), b("b"), a("a") {}
+        |     ^~~~~
+  /tmp/reorder.cpp:4:15: warning: ‘Order::b’ will be initialized after [-Wreorder]
+      4 |     N a{"a"}, b{"b"}, c{"c"};
+        |               ^
+  /tmp/reorder.cpp:4:7: warning:   ‘N Order::a’ [-Wreorder]
+      4 |     N a{"a"}, b{"b"}, c{"c"};
+        |       ^
+  /tmp/reorder.cpp:5:5: warning:   when initialized here [-Wreorder]
+      5 |     Order() : c("c"), b("b"), a("a") {}
+        |     ^~~~~
+== 一、声明顺序 vs 初始化列表顺序 ==
+  + a-first-declared
+  + b-second-declared
+  + c-third-declared
+  == Order() 函数体开始(此时三个成员都已构造)
+  == ~Order() 函数体(之后成员逆序析构 c→b→a)
+  - c-third-declared
+  - b-second-declared
+  - a-first-declared
+
+== 二、初始化列表引用未初始化成员 ==
+BadOrder: a=1 b=10  (a 期望 11,实际是垃圾+1)
+GoodOrder: a=11 b=10
+
+== 三、构造抛异常,谁被析构 ==
+  + first
+  + second
+  - second
+  - first
+  caught: 构造失败
+  注意:~Thrower() 没有打印 —— 对象从未构造完成
+        但 first/second 打印了析构 —— 成员自己的 RAII 兜住了
+
+结论:资源一律放进成员的 RAII 类型里,构造函数只做"能失败的事"
+      而且失败时不做手工清理 —— 清理已经在成员的析构里了
+
+########## 05 悬垂:逐例 ASan(1 返回局部引用 / 2 use-after-free / 3 lambda / 4 string_view) ##########
+--- case 1
+== ① 返回局部引用 ==
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==22376==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000008 (pc 0x55b55f6846cc bp 0x7f5a507490a0 sp 0x7ffc6a353360 T0)
+==22376==The signal is caused by a READ memory access.
+==22376==Hint: address points to the zero page.
+    #0 0x55b55f6846cc in printf /usr/include/x86_64-linux-gnu/bits/stdio2.h:112
+    #1 0x55b55f6846cc in main /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:61
+    #2 0x7f5a53ce8d8f  (/lib/x86_64-linux-gnu/libc.so.6+0x29d8f)
+    #3 0x7f5a53ce8e3f in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x29e3f)
+    #4 0x55b55f6833c4 in _start (/tmp/l05+0x23c4)
+
+AddressSanitizer can not provide additional info.
+SUMMARY: AddressSanitizer: SEGV /usr/include/x86_64-linux-gnu/bits/stdio2.h:112 in printf
+==22376==ABORTING
+--- case 2
+
+== ② 引用指向已释放的对象 ==
+=================================================================
+==22381==ERROR: AddressSanitizer: heap-use-after-free on address 0x503000000040 at pc 0x55baf729d715 bp 0x7fffb42011d0 sp 0x7fffb42011c0
+READ of size 8 at 0x503000000040 thread T0
+    #0 0x55baf729d714 in std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data() const /usr/include/c++/11/bits/basic_string.h:195
+    #1 0x55baf729d714 in std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::c_str() const /usr/include/c++/11/bits/basic_string.h:2321
+    #2 0x55baf729d714 in main /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:66
+    #3 0x7fce51324d8f  (/lib/x86_64-linux-gnu/libc.so.6+0x29d8f)
+    #4 0x7fce51324e3f in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x29e3f)
+    #5 0x55baf729c3c4 in _start (/tmp/l05+0x23c4)
+
+0x503000000040 is located 0 bytes inside of 32-byte region [0x503000000040,0x503000000060)
+freed by thread T0 here:
+    #0 0x7fce5190e24f in operator delete(void*, unsigned long) ../../../../src/libsanitizer/asan/asan_new_delete.cpp:172
+    #1 0x55baf729c932 in std::default_delete<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >::operator()(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*) const /usr/include/c++/11/bits/unique_ptr.h:85
+    #2 0x55baf729c932 in std::unique_ptr<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::default_delete<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~unique_ptr() /usr/include/c++/11/bits/unique_ptr.h:361
+    #3 0x55baf729c932 in freed_ref[abi:cxx11]() /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:30
+
+previously allocated by thread T0 here:
+    #0 0x7fce5190d1e7 in operator new(unsigned long) ../../../../src/libsanitizer/asan/asan_new_delete.cpp:99
+    #1 0x55baf729c832 in std::_MakeUniq<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >::__single_object std::make_unique<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, char const (&) [19]>(char const (&) [19]) /usr/include/c++/11/bits/unique_ptr.h:962
+    #2 0x55baf729c832 in freed_ref[abi:cxx11]() /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:28
+
+SUMMARY: AddressSanitizer: heap-use-after-free /usr/include/c++/11/bits/basic_string.h:195 in std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data() const
+Shadow bytes around the buggy address:
+  0x0a067fff7fb0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0a067fff7fc0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0a067fff7fd0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0a067fff7fe0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0a067fff7ff0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x0a067fff8000: fa fa 00 00 00 fa fa fa[fd]fd fd fd fa fa fd fd
+  0x0a067fff8010: fd fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x0a067fff8020: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x0a067fff8030: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x0a067fff8040: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x0a067fff8050: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+  Shadow gap:              cc
+==22381==ABORTING
+--- case 3
+
+== ③ lambda 捕获引用后逃逸 ==
+=================================================================
+==22386==ERROR: AddressSanitizer: stack-use-after-return on address 0x7fd2f8e550b0 at pc 0x55e6202a84d4 bp 0x7ffc57559cb0 sp 0x7ffc57559ca0
+READ of size 4 at 0x7fd2f8e550b0 thread T0
+    #0 0x55e6202a84d3 in operator() /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:35
+    #1 0x55e6202a84d3 in __invoke_impl<int, escape_lambda()::<lambda()>&> /usr/include/c++/11/bits/invoke.h:61
+    #2 0x55e6202a84d3 in __invoke_r<int, escape_lambda()::<lambda()>&> /usr/include/c++/11/bits/invoke.h:114
+    #3 0x55e6202a84d3 in _M_invoke /usr/include/c++/11/bits/std_function.h:290
+    #4 0x55e6202a97ac in std::function<int ()>::operator()() const /usr/include/c++/11/bits/std_function.h:590
+    #5 0x55e6202a97ac in main /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:71
+    #6 0x7fd2fc3f4d8f  (/lib/x86_64-linux-gnu/libc.so.6+0x29d8f)
+    #7 0x7fd2fc3f4e3f in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x29e3f)
+    #8 0x55e6202a83c4 in _start (/tmp/l05+0x23c4)
+
+Address 0x7fd2f8e550b0 is located in stack of thread T0 at offset 48 in frame
+    #0 0x55e6202a8571 in escape_lambda() /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:33
+
+  This frame has 2 object(s):
+    [48, 52) 'counter' (line 34) <== Memory access at offset 48 is inside this variable
+    [64, 72) '<unknown>'
+HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
+      (longjmp and C++ exceptions *are* supported)
+SUMMARY: AddressSanitizer: stack-use-after-return /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:35 in operator()
+Shadow bytes around the buggy address:
+  0x0ffadf1c29c0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0ffadf1c29d0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0ffadf1c29e0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0ffadf1c29f0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0ffadf1c2a00: f1 f1 f1 f1 00 00 f2 f2 00 00 00 00 f3 f3 f3 f3
+=>0x0ffadf1c2a10: f5 f5 f5 f5 f5 f5[f5]f5 f5 f5 f5 f5 00 00 00 00
+  0x0ffadf1c2a20: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0ffadf1c2a30: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0ffadf1c2a40: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0ffadf1c2a50: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0ffadf1c2a60: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+  Shadow gap:              cc
+==22386==ABORTING
+--- case 4
+
+== ④ string_view 指向临时 ==
+=================================================================
+==22391==ERROR: AddressSanitizer: heap-use-after-free on address 0x504000000010 at pc 0x55a5d96348ec bp 0x7ffc890f6550 sp 0x7ffc890f6540
+READ of size 1 at 0x504000000010 thread T0
+    #0 0x55a5d96348eb in main /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:76
+    #1 0x7f8caa192d8f  (/lib/x86_64-linux-gnu/libc.so.6+0x29d8f)
+    #2 0x7f8caa192e3f in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x29e3f)
+    #3 0x55a5d96333c4 in _start (/tmp/l05+0x23c4)
+
+0x504000000010 is located 0 bytes inside of 47-byte region [0x504000000010,0x50400000003f)
+freed by thread T0 here:
+    #0 0x7f8caa77c24f in operator delete(void*, unsigned long) ../../../../src/libsanitizer/asan/asan_new_delete.cpp:172
+    #1 0x55a5d9633d7d in __gnu_cxx::new_allocator<char>::deallocate(char*, unsigned long) /usr/include/c++/11/ext/new_allocator.h:145
+    #2 0x55a5d9633d7d in std::allocator<char>::deallocate(char*, unsigned long) /usr/include/c++/11/bits/allocator.h:199
+    #3 0x55a5d9633d7d in std::allocator_traits<std::allocator<char> >::deallocate(std::allocator<char>&, char*, unsigned long) /usr/include/c++/11/bits/alloc_traits.h:496
+    #4 0x55a5d9633d7d in std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_destroy(unsigned long) /usr/include/c++/11/bits/basic_string.h:245
+    #5 0x55a5d9633d7d in std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() /usr/include/c++/11/bits/basic_string.h:240
+    #6 0x55a5d9633d7d in std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() /usr/include/c++/11/bits/basic_string.h:672
+    #7 0x55a5d9633d7d in sv_from_temp() /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:42
+
+previously allocated by thread T0 here:
+    #0 0x7f8caa77b1e7 in operator new(unsigned long) ../../../../src/libsanitizer/asan/asan_new_delete.cpp:99
+    #1 0x55a5d9634a04 in __gnu_cxx::new_allocator<char>::allocate(unsigned long, void const*) /usr/include/c++/11/ext/new_allocator.h:127
+    #2 0x55a5d9634a04 in std::allocator<char>::allocate(unsigned long) /usr/include/c++/11/bits/allocator.h:185
+    #3 0x55a5d9634a04 in std::allocator_traits<std::allocator<char> >::allocate(std::allocator<char>&, unsigned long) /usr/include/c++/11/bits/alloc_traits.h:464
+    #4 0x55a5d9634a04 in std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_create(unsigned long&, unsigned long) /usr/include/c++/11/bits/basic_string.tcc:153
+    #5 0x55a5d9634a04 in void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char const*>(char const*, char const*, std::forward_iterator_tag) /usr/include/c++/11/bits/basic_string.tcc:219
+
+SUMMARY: AddressSanitizer: heap-use-after-free /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/05_dangling.cpp:76 in main
+Shadow bytes around the buggy address:
+  0x0a087fff7fb0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0a087fff7fc0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0a087fff7fd0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0a087fff7fe0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x0a087fff7ff0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x0a087fff8000: fa fa[fd]fd fd fd fd fd fa fa fa fa fa fa fa fa
+  0x0a087fff8010: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x0a087fff8020: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x0a087fff8030: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x0a087fff8040: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x0a087fff8050: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+  Shadow gap:              cc
+==22391==ABORTING
+
+########## 05 悬垂:关掉 ASan 再跑同一份代码 ##########
+== ① 返回局部引用 ==
+
+########## 06 未定义行为 -O0 ##########
+== ① 有符号溢出 ==
+  INT_MAX+1 > INT_MAX 判断结果 = 1
+
+== ② 解引用后的判空 ==
+  正常指针 = 7
+
+== ③ 移位宽度超限 ==
+  1u << 32 = 0x1
+
+== ④ 未初始化读取 ==
+  未初始化数组求和 = -98860339 (任意值)
+
+== ⑤ 依赖 UB 的循环 ==
+  跑了 5 亿步仍未退出:优化器已按"不会溢出"处理,循环没有出口
+  实际步数 = 500000001
+
+== 正确的写法 ==
+  溢出用 __builtin_add_overflow: ovf=1 out=-2147483648
+  无符号溢出用 uint32_t(defined,按 2^32 回绕)
+  判空放在解引用之前;变量声明时就初始化
+
+########## 06 未定义行为 -O2 ##########
+== ① 有符号溢出 ==
+  INT_MAX+1 > INT_MAX 判断结果 = 1
+
+== ② 解引用后的判空 ==
+  正常指针 = 7
+
+== ③ 移位宽度超限 ==
+  1u << 32 = 0x0
+
+== ④ 未初始化读取 ==
+  未初始化数组求和 = 0 (任意值)
+
+== ⑤ 依赖 UB 的循环 ==
+  跑了 5 亿步仍未退出:优化器已按"不会溢出"处理,循环没有出口
+  实际步数 = 500000001
+
+== 正确的写法 ==
+  溢出用 __builtin_add_overflow: ovf=1 out=-2147483648
+  无符号溢出用 uint32_t(defined,按 2^32 回绕)
+  判空放在解引用之前;变量声明时就初始化
+
+########## 07 严格别名 -O2 ##########
+== 一、float 当 int 读 ==
+  reinterpret_cast 读 float 的位模式 = 0x3f800000
+  正确值应为 0x3f800000
+  memcpy 读 float 的位模式     = 0x3f800000
+
+== 二、结构体按字节发走(合法做法) ==
+  sizeof(Pose2D)=24,前 8 字节 = 000000000000f03f  (1.0 的 double 小端表示 = 000000000000f03f)
+
+== 三、什么时候真的会被优化器咬 ==
+  同址不同型: 0x7ffc3b68feb0 vs 0x7ffc3b68feb0,编译器可以假设它们不会互相影响
+
+== 四、合法通道 ==
+  1 memcpy / std::bit_cast —— 读位模式
+  2 char* / unsigned char* / std::byte* —— 看字节
+  3 union 的类型双关:在 C++ 里仍是 UB(只在 C 里允许)
+  4 需要跨类型访问时,把 -fno-strict-aliasing 加进编译选项并写注释说明原因
+
+########## 07 严格别名 -O2 -fno-strict-aliasing ##########
+== 一、float 当 int 读 ==
+  reinterpret_cast 读 float 的位模式 = 0x3f800000
+  正确值应为 0x3f800000
+  memcpy 读 float 的位模式     = 0x3f800000
+
+== 二、结构体按字节发走(合法做法) ==
+  sizeof(Pose2D)=24,前 8 字节 = 000000000000f03f  (1.0 的 double 小端表示 = 000000000000f03f)
+
+== 三、什么时候真的会被优化器咬 ==
+  同址不同型: 0x7fffb907c9a0 vs 0x7fffb907c9a0,编译器可以假设它们不会互相影响
+
+== 四、合法通道 ==
+  1 memcpy / std::bit_cast —— 读位模式
+  2 char* / unsigned char* / std::byte* —— 看字节
+  3 union 的类型双关:在 C++ 里仍是 UB(只在 C 里允许)
+  4 需要跨类型访问时,把 -fno-strict-aliasing 加进编译选项并写注释说明原因
+
+########## 08 智能指针四个坑 ##########
+== ① 循环引用 ==
+  + Node(a) use_count 之后再看
+  + Node(b) use_count 之后再看
+  a.use_count=2 b.use_count=2
+  作用域结束,如果上面没有打印 ~Node,就是泄漏
+
+== ①修正:weak_ptr 打断环 ==
+  a.use_count=1(引用计数只有外部那一个)
+  - ~WeakNode(B) 析构了
+  - ~WeakNode(A) 析构了
+
+== ② shared_from_this 用错 ==
+  栈对象调用 -> bad_weak_ptr: bad_weak_ptr
+   shared_from_this ok, use_count=2
+
+== ③ unique_ptr 的指针被 shared_ptr 接管后再被 delete ==
+  正确做法: std::shared_ptr<T> s = std::move(u);  所有权转移
+  s 接管后 u.get()=(nil) s.use_count=1
+
+== ④ 同一裸指针造两个控制块 ==
+  p1.use_count=1(若再造一个 p2,就是两个独立控制块)
+  拷贝共享之后 use_count=2
+
+结论:① 有环就用 weak_ptr;② shared_from_this 只在 make_shared/new 之后用;
+      ③ 转移一律 std::move,绝不两个智能指针管同一块裸内存;
+      ④ 绝不用裸指针构造 shared_ptr —— 用 make_shared
+
+########## 09 内存序(10 万轮,取一次) ##########
+== relaxed 跑 200000 轮 ==
+  看到 data != 42 的次数 = 0
+
+== release/acquire 跑 200000 轮 ==
+  看到 data != 42 的次数 = 0
+
+== 六种内存序的使用场合 ==
+  relaxed        只保证原子性,不保证顺序。计数器、统计量用它
+  acquire        读端:后面的读写不能上移到它前面
+  release        写端:前面的读写不能下移到它后面
+  acq_rel        读改写(RMW)用
+  seq_cst        默认,全局单一顺序。能对就用它,性能差距在 x86 上几乎为零
+  consume        事实上没人实现,别用
+
+== 一条实践规则 ==
+  "数据 + 就绪标志"这种模式,标志一定用 release/acquire(或 seq_cst);
+  只有纯粹的计数器/统计量,才用 relaxed。
+  ROS2 里的 sensor callback 到 controller 之间如果跨线程传数据,
+  用 mutex 或 std::atomic + release/acquire,绝不要裸的普通变量。
+
+########## 10 异常安全与 noexcept ##########
+== 一、扩容时用 move 还是 copy ==
+  移动构造没有 noexcept: copy=63 move=0  → 走拷贝
+  移动构造标了 noexcept: copy=0 move=63  → 走移动
+
+== 二、强保证:失败就回滚 ==
+  初始 size=8
+  resize 抛 bad_alloc,但对象仍是 size=8 —— 强保证成立
+
+== 三、拷贝交换为什么天然是强保证 ==
+  operator=(Buffer o) 先按值完成全部拷贝工作(这一步失败,this 毫发无损);
+  之后只剩 swap —— 交换指针,永不抛。
+  所以"赋值"这个动作要么完整成功,要么完全没发生。
+== 四、该怎么选 ==
+  析构、移动构造、移动赋值、swap  → 一律 noexcept(否则容器性能与保证都会退化)
+  拷贝赋值                        → 拷贝交换,拿到强保证
+  其余成员函数                    → 至少基本保证:不泄漏、不留下坏对象
+
+########## 11 模板推导 ##########
+== 一、按值形参 T 的推导 ==
+  by_value(ci)      -> T=i (const 被剥掉)
+  by_value(arr)     -> T=Pi (数组退化成指针)
+  by_value("lit")   -> T=PKc (const char*)
+
+== 二、T&& 的推导 ==
+  fwd(x)           -> T = U&
+  fwd(1)           -> T = U
+
+== 三、auto 丢掉引用 ==
+  auto a1 = rs; a1 += "X";  s="abc" -> auto 是拷贝,原串不动
+  decltype(auto) a2 = rs; a2 += "Y"; s="abcY" -> 是引用,改了原串
+
+== 四、auto 与 decltype 的对照 ==
+  first_by_auto     是引用吗? 0  (期望 0:返回的是拷贝)
+  first_by_decltype 是引用吗? 1  (期望 1)
+  注意 typeid 会把引用剥掉,所以不能用 typeid 区分这两者
+
+== 五、数组长度:只有引用形参能保住 N ==
+  arr_size(arr) = 5  sizeof(arr)/sizeof(arr[0]) = 5
+
+== 六、if constexpr ==
+  integral:7
+  float:1.500000
+  other:str
+
+结论:① 想做"原样转发"只有 T&& + std::forward 一条路
+      ② 想返回引用必须 decltype(auto) 或显式写 &
+      ③ 模板里判断类型用 if constexpr,不要用重载加 SFINAE 硬凑
+
+########## 12 数字类型的坑 ##########
+== ① 无符号 + 负数 ==
+  1u + (-2) = 4294967295  (int 被转成 unsigned)
+  if (u + i > 0) 成立吗? 成立  <- 永远成立
+
+== ② size_t 与 int ==
+  len - n = 2 (1..5 都正常)
+  n - len 会写成 size_t 相减 → 18446744073709551614(不是 -2)
+  倒序循环写 i >= 0 而 i 是 size_t → 死循环
+    k=2     k=1     k=0 
+  上面这种写法(k-- > 0)才是安全的倒序
+
+== ③ 浮点相等 ==
+  0.1+0.2 == 0.3 ? false
+  0.1+0.2 = 0.30000000000000004
+  0.3     = 0.29999999999999999
+  用容差: |a-b| < 1e-9 -> true
+  printf 只印 6 位,所以 .6f 看起来"相等" —— 显示屏会骗人
+
+== ④ 整数与浮点混合 ==
+  (2^53+1) 转 double 再转回 = 9007199254740992  (丢了 1)
+  i/j = 3   (int 除法)
+  i/2.0 = 3.500000 (混合运算结果按 double)
+  (double)i/j = 3.500000
+
+== ⑤ char 的符号性 ==
+  (char)200 当整数打印 = -56  (x86 上 char 有符号 → -56)
+  (uint8_t)200 = 200  <- 处理字节流一律用 uint8_t/std::byte
+
+== ⑥ 怎么让编译器帮你查 ==
+  -Wall -Wextra -Wconversion -Wsign-compare -Wshadow
+  -fsanitize=undefined,address  运行期抓溢出/越界/悬垂
+  机器人工程里还有一条:时间戳一律 int64_t 纳秒,不用 double 秒
+  (double 只有 53 位尾数,纳秒时间戳在第 104 天左右就开始掉精度)
+
+########## 13 数据竞争:plain(带 TSan) ##########
+==================
+WARNING: ThreadSanitizer: data race (pid=41121)
+  Read of size 4 at 0x561f3b05c024 by thread T2:
+    #0 bump_plain /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/13_race_tsan.cpp:24 (l13t+0x1443)
+    #1 void std::__invoke_impl<void, void (*)()>(std::__invoke_other, void (*&&)()) /usr/include/c++/11/bits/invoke.h:61 (l13t+0x179f)
+    #2 std::__invoke_result<void (*)()>::type std::__invoke<void (*)()>(void (*&&)()) /usr/include/c++/11/bits/invoke.h:96 (l13t+0x179f)
+    #3 void std::thread::_Invoker<std::tuple<void (*)()> >::_M_invoke<0ul>(std::_Index_tuple<0ul>) /usr/include/c++/11/bits/std_thread.h:259 (l13t+0x179f)
+    #4 std::thread::_Invoker<std::tuple<void (*)()> >::operator()() /usr/include/c++/11/bits/std_thread.h:266 (l13t+0x179f)
+    #5 std::thread::_State_impl<std::thread::_Invoker<std::tuple<void (*)()> > >::_M_run() /usr/include/c++/11/bits/std_thread.h:211 (l13t+0x179f)
+    #6 <null> <null> (libstdc++.so.6+0xdc252)
+
+  Previous write of size 4 at 0x561f3b05c024 by thread T1:
+    #0 bump_plain /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/13_race_tsan.cpp:24 (l13t+0x1467)
+    #1 void std::__invoke_impl<void, void (*)()>(std::__invoke_other, void (*&&)()) /usr/include/c++/11/bits/invoke.h:61 (l13t+0x179f)
+    #2 std::__invoke_result<void (*)()>::type std::__invoke<void (*)()>(void (*&&)()) /usr/include/c++/11/bits/invoke.h:96 (l13t+0x179f)
+    #3 void std::thread::_Invoker<std::tuple<void (*)()> >::_M_invoke<0ul>(std::_Index_tuple<0ul>) /usr/include/c++/11/bits/std_thread.h:259 (l13t+0x179f)
+    #4 std::thread::_Invoker<std::tuple<void (*)()> >::operator()() /usr/include/c++/11/bits/std_thread.h:266 (l13t+0x179f)
+    #5 std::thread::_State_impl<std::thread::_Invoker<std::tuple<void (*)()> > >::_M_run() /usr/include/c++/11/bits/std_thread.h:211 (l13t+0x179f)
+    #6 <null> <null> (libstdc++.so.6+0xdc252)
+
+  Location is global 'g_plain' of size 4 at 0x561f3b05c024 (l13t+0x000000004024)
+
+  Thread T2 (tid=41124, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:969 (libtsan.so.0+0x605b8)
+    #1 std::thread::_M_start_thread(std::unique_ptr<std::thread::_State, std::default_delete<std::thread::_State> >, void (*)()) <null> (libstdc++.so.6+0xdc328)
+    #2 std::thread& std::vector<std::thread, std::allocator<std::thread> >::emplace_back<void (&)()>(void (&)()) /usr/include/c++/11/bits/vector.tcc:121 (l13t+0x1d9e)
+    #3 main /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/13_race_tsan.cpp:40 (l13t+0x15c2)
+
+  Thread T1 (tid=41123, finished) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:969 (libtsan.so.0+0x605b8)
+    #1 std::thread::_M_start_thread(std::unique_ptr<std::thread::_State, std::default_delete<std::thread::_State> >, void (*)()) <null> (libstdc++.so.6+0xdc328)
+    #2 std::thread& std::vector<std::thread, std::allocator<std::thread> >::emplace_back<void (&)()>(void (&)()) /usr/include/c++/11/bits/vector.tcc:121 (l13t+0x1d9e)
+    #3 main /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/13_race_tsan.cpp:40 (l13t+0x15c2)
+
+SUMMARY: ThreadSanitizer: data race /home/user/Doubao/chats/38459808441506818/06-deck/repo/tools/cpp_lab/13_race_tsan.cpp:24 in bump_plain
+==================
+ThreadSanitizer: reported 1 warnings
+plain    : 总数 = 2000000,丢失 = 0
+           若丢失 = 0,先别高兴:看反汇编,2e6 次自增已经被折成一次加法
+
+########## 13 数据竞争:不带 TSan,-O2 三版对照 ##########
+plain    : 总数 = 2000000,丢失 = 0
+           若丢失 = 0,先别高兴:看反汇编,2e6 次自增已经被折成一次加法
+volatile : 总数 = 1307517,丢失 = 692483
+atomic   : 总数 = 2000000,丢失 = 0
+--- plain 版循环被折叠的证据(objdump bump_plain):
+  0000000000001510 <_ZL10bump_plainv>:
+      1510:	endbr64 
+      1514:	addl   $0xf4240,0x2b06(%rip)        # 4024 <_ZL7g_plain>
+      151e:	ret    
+
+########## 编译告警汇总(build.log) ##########
+05_dangling.cpp: In function ‘const string& local_ref()’:
+05_dangling.cpp:23:12: warning: reference to local variable ‘s’ returned [-Wreturn-local-addr]
+   23 |     return s;
+      |            ^
+05_dangling.cpp:22:17: note: declared here
+   22 |     std::string s = "局部字符串,函数一返回就没了";
+      |                 ^
+05_dangling.cpp: In function ‘const string& local_ref()’:
+05_dangling.cpp:23:12: warning: reference to local variable ‘s’ returned [-Wreturn-local-addr]
+   23 |     return s;
+      |            ^
+05_dangling.cpp:22:17: note: declared here
+   22 |     std::string s = "局部字符串,函数一返回就没了";
+      |                 ^
+
+===== 全部完成,见 OBSERVED.txt =====

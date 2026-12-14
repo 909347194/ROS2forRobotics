@@ -375,7 +375,7 @@ text(s, 0.62, 1.28, 12.08, 0.34,
 cols = [
     ("C++03", "13 行核心", "手写循环、手动转型、错误码", "1E4FA8",
      "std::string::size_type eq = line.find('=');\n"
-     "if (eq == npos) continue;\n"
+     "if (eq == std::string::npos) continue;\n"
      "std::istringstream iss(val);\n"
      "double d = 0;\n"
      "if (!(iss >> d)) continue;\n"
@@ -383,7 +383,7 @@ cols = [
     ("C++17", "6 行核心", "结构化绑定、if 初始化、stod", "0F766E",
      "for (std::string line; std::getline(f,line);) {\n"
      "  auto eq = line.find('=');\n"
-     "  if (eq == npos) continue;\n"
+     "  if (eq == std::string::npos) continue;\n"
      "  cfg[line.substr(0,eq)] =\n"
      "      std::stod(line.substr(eq+1));\n"
      "}"),
