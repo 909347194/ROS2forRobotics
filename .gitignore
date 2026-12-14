@@ -8,3 +8,6 @@ log/
 # Python
 __pycache__/
 *.pyc
+
+# P4 安装前缀（由 cmake --install 生成）
+tools/p4_lab/prefix/
