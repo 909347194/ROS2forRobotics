@@ -1,0 +1,60 @@
+== 1) sizeof / alignof (x86-64, g++ 13.3, libstdc++)
+  Empty            sizeof=1 alignof=1
+  OneInt           sizeof=4 alignof=4
+  TwoInt           sizeof=8 alignof=4
+  Poly             sizeof=8 alignof=8
+  PolyInt          sizeof=16 alignof=8
+  CharDoubleInt    sizeof=24 alignof=8  (char@0 double@8 int@16)
+  ScanFrame        sizeof=40
+  FrameStats       sizeof=32
+  Pose             sizeof=24
+  unique_ptr<A>    sizeof=8
+  shared_ptr<A>    sizeof=16
+  string           sizeof=32 (SSO: 短串不分配)
+  string "lidar": 分配 0 次;  长串: 分配 1 次
+
+== 2) 多继承：指针调整与两张虚表
+  sizeof(C)=32  (char*)pb-(char*)pc = 16
+  offsets: a=8 c=28 b=24  (c 填进了 B 的尾部 padding)
+  (char*)pa-(char*)pc = 0
+  vptr@A = 0x55629cc52a08   vptr@B = 0x55629cc52a38  (两张不同的表)
+  pa->f()=10  pb->g()=20  (通过哪个基类指针调用，就走哪张表)
+
+== 3) 构造期调用虚函数
+    Base 构造里 who() = Base
+
+== 4) new[] 的数组 cookie
+  new int[10]      sizeof=4  向分配器要了 40 字节
+  new WithDtor[10] sizeof=4  向分配器要了 48 字节  (多 8 字节存元素个数)
+
+== 5) vector 扩容（libstdc++）
+  capacity: 1 2 4 8 16 32 64 128 256 512 1024
+
+== 6) 移动构造有没有 noexcept，vector 扩容器重不一样
+  noexcept 移动: copies=0 moves=63
+  无 noexcept 移动: copies=63 moves=0  (为了强异常保证，扩容改拷贝)
+
+== 7) 返回值：NRVO 与 return std::move
+  return t;         copies=0 moves=0
+  return std::move  copies=0 moves=1
+
+== 8) shared_ptr / weak_ptr / make_shared
+  shared_ptr(new Widget): 分配 2 次
+    ~Widget(1)
+  make_shared<Widget>:    分配 1 次
+  use_count=1
+  weak_ptr 之后 use_count=1 expired=0
+    ~Widget(2)
+  强引用归零后: weak.expired=1 (对象已析构，控制块还在)
+  循环引用: a.use_count=2 b.use_count=2 (离开作用域都不析构)
+    构造期 shared_from_this() 抛 bad_weak_ptr
+
+== 9) priority_queue 默认比较器
+  priority_queue<int> 依次弹出: 5 4 3 1 1  (默认大顶堆)
+
+== 10) 一次虚函数调用的汇编（g++ -std=c++17 -O2 -S vcall.cpp）
+  _Z6call_fPK4Basei:              # call_f(const Base* p, int x)
+      movq  (%rdi), %rax          # %rdi = p；取对象头里的 vptr
+      jmp   *16(%rax)             # 按固定槽位取地址、间接跳转
+  ; 两次访存 + 一次间接跳转，没有名字查找。
+  ; Itanium ABI：前两个槽是析构 D1/D0，偏移 16 是 f() 的槽（对应 Q09 加分项页）。

@@ -276,7 +276,7 @@ float32 min_range
 float32 min_angle_deg
 float32 mean_range""", size=10.0, line_pt=12.6)
 
-text(s, 7.05, y0 + 0.02, 5.3, 0.24, "CMake 里只要三行", size=11.0, color=P["orange"], bold=True)
+text(s, 7.05, y0 + 0.02, 5.3, 0.24, "CMake 里只多两段", size=11.0, color=P["orange"], bold=True)
 yb2 = code(s, 7.05, y0 + 0.32, 5.3, """find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
@@ -363,7 +363,7 @@ ament_package()""", size=9.0, line_pt=11.6, highlight={12, 14})
 text(s, 7.30, y0 + 0.02, 5.05, 0.24, "两个容易漏的", size=11.0, color=P["orange"], bold=True)
 body(s, 7.30, y0 + 0.34, 5.05, [
     [("**rosidl_get_typesupport_target**：自定义消息的类型支持库要手动链接，"
-      "否则编译报「找不到 laser_stats.hpp」。", {})],
+      "否则编译能过，链接时报一堆 undefined reference。", {})],
     [("**ament_package() 必须在最后**：它生成包清单，写在中间会缺 install 规则。", {})],
 ], size=10.6, gap=8)
 
@@ -421,7 +421,7 @@ ob(s, M, y0 + 1.72, 6.55, [
     "mean_range: 3.293",
 ], size=9.4, label="ros2 topic echo /scan_stats --once")
 
-text(s, 7.15, y0 + 0.04, 5.2, 0.24, "三个数都对得上", size=11.0, color=P["orange"], bold=True)
+text(s, 7.15, y0 + 0.04, 5.2, 0.24, "每个数都对得上", size=11.0, color=P["orange"], bold=True)
 body(s, 7.15, y0 + 0.36, 5.2, [
     [("节点第 1 帧的 344 / 1.134 / −52° / 3.174，与 P1 命令行第 0 帧逐位相同 ——"
       "因为调的是同一个 compute_stats。", {})],
@@ -443,7 +443,7 @@ pits = [
      "project(laser_stats_ros LANGUAGES CXX) 会让 CMAKE_C_COMPILE_OBJECT 缺失，"
      "rosidl 生成 IDL 的 C 代码时失败。写成 project(laser_stats_ros) 就好。"),
     ("find_package 找到变量、找不到 target",
-     "少了 install(EXPORT ... NAMESPACE laserlib::)，consumer 里 laserlib::laserlib 就是空名字。"
+     "少了 install(EXPORT ... NAMESPACE laserlib::)，consumer 里 laserlib::laserlib 这个 target 根本不存在，配置阶段就报错。"
      "导出表才是「target」的来源。"),
     ("pyenv 的 python3 抢在系统 python3 前面",
      "rosidl_adapter 要 3.12 的 empy，pyenv 的 3.11 没有 —— colcon 要加 "
@@ -477,7 +477,16 @@ body(s, 6.85, y0 + 0.14, 5.5, [
 quote(s, M, y0 + 2.66, CW, 0.70,
       [("自查三句：consumer 能 find_package 吗？colcon test 几条绿？"
         "ros2 topic echo 里的 min_range 与 P1 对得上吗？", {"size": 11.8})])
+out_block(s, M, 5.34, CW, 0.78, [
+    '$ cd tools/p4_lab/ws && colcon build --packages-select laser_stats_ros',
+    '$ ros2 run laser_stats_ros laser_stats_node   # 另开终端：python3 fake_scan_pub.py',
+], size=8.6, label='跑一遍（tools/p4_lab）', accent=P["green"])
 closing(s, "P4 结束：你已经能把算法交付成一个 ROS2 包。", prs, total=TOTAL)
+
+
+NOTES = ['同一份统计逻辑，先给普通 CMake 工程用，再包成节点在 ROS2 里跑。三个数字：1 个库、4 条测试、360 束。', '六步，前四步不碰 ROS，后两步才进 ament。这样出错时能分清是哪一层的问题。', '库只做计算，谁来调用、数据从哪来是壳的事。两条路各验一件事：consumer 验证库真的被装出去了，laser_stats_ros 验证库能进 ROS2 构建体系。', '三个目录，依赖方向单向：consumer 和 ws 都指向 laserlib。prefix 是安装前缀。', '库的边界：不放 main、不读 argv、不 printf。参数从整段日志变成一帧的 vector，这样节点能直接传 msg.ranges。', 'install(EXPORT) 三件套：装库、装头文件、装导出表。少一样 find_package 就残。导出的产物是 target，不是变量。', '另一个工程三行 CMake、一行 include。不拷源码、不加 include 路径。consumer 输出的数和 P1 对同一帧逐字相同。', '消息定义是接口契约：字段名、单位、类型一次说清。CMake 里只多两段：find_package rosidl 和 rosidl_generate_interfaces。', '节点订阅 /scan，算完发 /scan_stats。统计逻辑一行没写，全在 laserlib。两处要盯紧：弧度/角度换算写在节点里；SensorDataQoS 用 best effort。', 'ament 接线两件事：rosidl 生成的 target 和 laserlib 导出的 target。rosidl_get_typesupport_target 不链接会编译过、链接报 undefined reference；ament_package 必须在最后。', 'colcon build 10 秒，4 条 gtest 全绿。测试放在包里，验证的是库的行为。gtest 不需要启动 ROS，纯函数测试几毫秒跑完。', '节点跑起来，/scan 进，/scan_stats 出。节点第 1 帧和 P1 第 0 帧逐位相同；echo 那一帧是 CSV 第 11 帧，因为假雷达循环播放。', '三个坑：只写 LANGUAGES CXX 会让 rosidl 生成阶段挂；缺 install(EXPORT) 会让 target 不存在；pyenv 的 python3 抢在系统前面，colcon 要指定 Python3_EXECUTABLE。', '导出三件套、消息即契约、薄节点厚库。P1 读数据、P2 建模与误差、P3 搜索与过程、P4 交付与集成，四个实战到此闭环。']
+for _slide, _note in zip(prs.slides, NOTES):
+    _slide.notes_slide.notes_text_frame.text = _note
 
 prs.save(OUT)
 print("saved:", OUT, len(prs.slides._sldIdLst))
