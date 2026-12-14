@@ -1,307 +1,423 @@
-# LearningLinux — Linux 课程规划
+# LearningLinux — Linux 系统课（完整版）
 
-面向 **ROS2 机器人开发**的 Linux 系统课。不讲"命令怎么用"，只讲**内核怎么做事**，以及**出问题时你怎么在两分钟内定位**。
+从打开终端讲到内核调度。**28 讲，自成体系，不假定你学过任何东西**；但每讲标了重要度，时间不够时按标记砍，不按顺序砍。
 
-> 本文件是**规划与制作规范**，课件按 `讲次-主题.pptx` 落在本目录。
-
-**技术基线**：Ubuntu 22.04 / 24.04 · glibc 2.35 · 内核 6.x · g++ 11+ · x86_64（部分结论标注 ARM/实时补丁差异）
+**技术基线**：Ubuntu 22.04 / 24.04 · bash 5.x · 内核 6.x · g++ 11+
 
 ---
 
-## 一、为什么这门课不从 `ls` 开始
+## 一、这门课怎么排的
 
-已有两套课件覆盖了"会用"的层面，重复讲就是浪费你的时间：
+市面上 Linux 教程有两种，都不好用：一种是命令字典（`ls` 一节、`cd` 一节，看完不会干活），一种是运维手册（一上来就 LVM 集群，用不上）。
 
-| 已讲完 | 在哪 | 讲了什么 |
+这门课按**你要做的事**排：
+
+> 先能干活的（找到文件、改对权限、看懂日志、跑起服务）
+> 再懂系统的（进程怎么来、fd 是什么、内存怎么给）
+> 最后能定位的（卡住、变慢、崩溃、跑不起来）
+
+前 17 讲是"用"，后 10 讲是"懂"，最后一讲把两者缝起来应付面试。
+
+**五条主线**贯穿全课，每讲都会回到它们：
+
+1. **一切皆文件** —— 磁盘、设备、管道、socket、`/proc` 都是文件，所以都能 `read`/`cat`
+2. **一切皆进程，进程皆有 fd** —— 服务、脚本、你的程序，出问题先看进程和它的 fd 表
+3. **权限只认三件事** —— 你是谁（uid）、你在哪个组（gid）、这个文件的九个位
+4. **小工具拼大事情** —— 每个命令只做一件事，靠管道和重定向组合
+5. **不测不算懂** —— 每个结论都要有一个命令能验证
+
+---
+
+## 二、重要度标记与三条路径
+
+| 标记 | 含义 | 页数 | 怎么读 |
+|---|---|---|---|
+| ⭐⭐⭐ | **重点**：面试必问，日常天天用 | 22–26 | 逐页读，做完实验 |
+| ⭐⭐ | **标准**：不会就卡住，但不必深挖 | 18–22 | 读正文，实验挑一个做 |
+| ⭐ | **够用**：知道有这回事、用时查 | 16–18 | 翻一遍留印象，需要时回来 |
+
+> 28 讲全读完约 **60 小时**（含实验），总页数约 **608 页**。
+
+| 你有多少时间 | 读这些 | 读完能干什么 |
 |---|---|---|
-| 终端、文件系统、路径、`rwx`、`apt`、`~/.bashrc`、命令速查 | ROS2 第 01 讲 | 入门够用 |
-| gdb 七个动作、ASan/UBSan/TSan、日志分级 | CPP 第 15 讲 | 用户态崩溃 |
-| 线程、锁、条件变量、四种死锁、伪共享 | CPP 第 16 讲 | 并发编程 |
-| 1 ms 定时器实测 55 µs 系统性迟到、部署九条 | CPP 第 23 讲 | 优化与上机 |
+| **12 小时**（面试前突击） | 04 09 10 11 12 14 + 18 19 20 23 24 + 27 + 附录 A | 现象级问题能当场给排查路径，原理题能答到第二档 |
+| **20 小时**（能干活） | 上面 + 01 02 03 06 15 16 | 独立配一台机器、写运维脚本、排日常故障 |
+| **60 小时**（完整） | 全部 28 讲 | 能给实时系统做调优，能读内核文档 |
 
-所以本课的定位只有一句话：
-
-> **同一批现象，换到内核视角重讲一遍，并把"猜"变成"测"。**
-
-那 55 µs 迟到是**结果**。它由缺页、cache miss、SMI、中断、频率调节、CPU 节流各出一点拼成 —— 这门课负责把它拆成六份，每份给出一个可关掉、可测量的开关。
-
-四个必须回答的问题，贯穿 17 讲：
-
-1. **杀不掉** —— `kill -9` 都杀不掉的进程，卡在哪一层？
-2. **卡住** —— 机器人不动了，是死锁、是 IO、还是被调度器饿着？
-3. **吃满** —— 内存去哪了、CPU 去哪了、2 个 vCPU 为什么只能跑出 1.6 个的量？
-4. **搬不走** —— build 目录能跑，装到别的机器就 `undefined symbol` / `GLIBCXX not found`。
+**跳读规则**：⭐⭐ 与 ⭐ 的讲，只读"核心内容"那一列就能跟上后面；⭐⭐⭐ 的讲不要跳，它们之间是递进的（09→19 讲 fd，10→11→18 讲进程，08→12 讲环境变量）。
 
 ---
 
-## 二、课程结构
+## 三、课程结构
 
 ```
-00 导读：Linux 在机器人栈里的真实位置
-├── 模块 A  进程与 IO        01–05   进程模型、fd 与 epoll、虚拟内存、页缓存、IPC
-├── 模块 B  中断与实时        06–08   信号、调度、实时性（把 55 µs 拆开）
-├── 模块 C  构建与观测        09–12   动态链接、CMake/ament、/proc+strace、perf+core
-├── 模块 D  部署与网络        13–15   systemd/udev、socket 与组播、容器
-└── 模块 E  收口              16      三张图 + 四十题速答
-附录 A                         —       面试 44 题（按"现象"分，不按学科分）
+00 导读：Linux 是什么，这门课怎么走                                ⭐
+├── 模块 A  上手：能干活                                    01–09
+│   01 终端与 Shell：一条命令是怎么被执行的                      ⭐⭐⭐
+│   02 文件系统与路径：一切皆文件，inode 是什么                   ⭐⭐⭐
+│   03 文件操作与查找：ls / cp / find / tar / rsync              ⭐⭐
+│   04 文本处理：grep / sed / awk，管道串起来                    ⭐⭐⭐
+│   05 编辑器：vim 够用的那一半 + nano 兜底                      ⭐⭐
+│   06 权限、用户与 sudo：九个位决定一切                         ⭐⭐⭐
+│   07 软件包管理：apt / dpkg / 源码编译 / pip                    ⭐⭐
+│   08 环境变量与启动文件：为什么"我这儿能跑"                     ⭐⭐⭐
+│   09 重定向、管道与引号：Linux 的表达力就在这                   ⭐⭐⭐
+├── 模块 B  系统：进程、磁盘、网络、服务                     10–14
+│   10 进程查看：ps / top / 状态 / load average                  ⭐⭐⭐
+│   11 作业控制与信号：Ctrl-C、Ctrl-Z、kill -9 的真意            ⭐⭐⭐
+│   12 systemd 与 cron：开机自启、崩溃重拉、定时任务              ⭐⭐⭐
+│   13 磁盘与文件系统：df / du / inode / mount / fstab            ⭐⭐
+│   14 网络基础与排查：ip / ss / curl / tcpdump                  ⭐⭐⭐
+├── 模块 C  脚本：把重复劳动交出去                           15–17
+│   15 Shell 脚本基础：变量、条件、循环、函数、参数                ⭐⭐⭐
+│   16 脚本健壮性：set -euo pipefail、trap、shellcheck            ⭐⭐⭐
+│   17 实战：日志统计、批量处理、监控与备份脚本                   ⭐⭐
+├── 模块 D  内核：为什么快、为什么卡                         18–22
+│   18 进程模型：fork / COW / 僵尸 / 进程组                      ⭐⭐⭐
+│   19 文件描述符与 IO 模型：epoll 与 LT/ET                      ⭐⭐⭐
+│   20 内存管理：虚拟地址、malloc、mmap、缺页、OOM                ⭐⭐⭐
+│   21 存储与持久化：page cache、fsync、顺序与随机                ⭐⭐
+│   22 调度与实时：CFS、SCHED_FIFO、绑核、cgroup 限流             ⭐⭐
+├── 模块 E  工程：构建、调试、隔离                           23–26
+│   23 编译、链接与动态库：undefined symbol 的六种成因            ⭐⭐⭐
+│   24 调试与观测：gdb、core、strace、perf、/proc                 ⭐⭐⭐
+│   25 容器与隔离：namespace + cgroup 拼出的 docker               ⭐⭐
+│   26 安全与运维常识：SSH 密钥、防火墙、日志、备份                ⭐
+└── 模块 F  收口                                            27
+    27 面试冲刺：三张图、三组题、三个案例                          ⭐⭐⭐
+
+附录 A  面试 44 题（按现象分组）
+附录 B  场景速查（按"我要做什么"查，不按字母查）
+附录 C  /etc 配置文件地图
 ```
-
-共 **17 讲**（预估 376 页），每讲按 **50 分钟正文 + 30 分钟实验**设计。
-
-### 优先级（时间有限时按这个砍）
-
-| 级别 | 讲次 | 理由 |
-|---|---|---|
-| **P0 必看**（6 讲，约 9 h） | 01 02 06 11 12 16 | 面试问得最多、日常天天用；这六讲看完能答八成的 Linux 题 |
-| **P1 核心**（5 讲，约 8 h） | 03 04 05 07 09 | 定级往上的分水岭：内存、持久化、IPC、调度、链接 |
-| **P2 加分**（6 讲，约 9 h） | 08 10 13 14 15 00 | 实机部署与联调才会疼的部分 |
-
-### 三条路径
-
-| 你有多少时间 | 看哪些 | 能到什么程度 |
-|---|---|---|
-| **8 小时**（面试前一周） | 01 02 06 11 12 + 附录 A | 现象级问题能当场给排查路径，不会露怯 |
-| **20 小时**（面试前一个月） | 上面 6 讲 + 03 04 05 07 09 | 能讲清"为什么"，能手写 epoll 与共享内存 demo |
-| **40 小时**（完整） | 全部 17 讲 + 附录 | 能独立给机器人做实时性与部署调优 |
-
-> 建议顺序就是编号顺序。01→02 是递进的（fd 是进程的资源表），06→07→08 是递进的（信号打断谁、调度器选谁、实时怎么保）。
 
 ---
 
-## 三、逐讲规划
+## 四、逐讲规划
 
-### 00 导读：Linux 在机器人栈里的真实位置
+### 00 导读：Linux 是什么，这门课怎么走 ⭐
 
 | 项 | 内容 |
 |---|---|
-| 一句话现象 | 你在终端敲 `ros2 run`，中间到底发生了什么 |
-| 核心内容 | 三层结构：硬件 → 内核（进程/内存/文件/网络四个抽象）→ 用户态（glibc → rclcpp → 你的节点）；**一次 `ros2 topic pub` 的完整 syscall 快照**（socket/sendto/epoll_wait 的实际序列）；本课四条主线与四个必答问题；17 讲地图与三条路径 |
-| 关键页 | 左：ROS2 概念图；右：同一次通信的 `strace` 输出。同一件事的两种画法 |
-| 实验 | `strace -f -e trace=network,epoll_wait ros2 topic pub ...` 数一次发布有几个 syscall |
+| 核心内容 | Linux 是什么：**内核**（只提供文件、进程、内存、网络四个抽象）+ **发行版**（内核 + 包管理器 + 一堆工具）+ 桌面环境；谁在用（服务器、云计算、嵌入式、安卓）；学 Linux 的三个层次：会用命令 / 懂机制 / 能定位，本课按这三层递进；28 讲地图与三条路径；环境准备（WSL2 / 虚拟机 / 云主机三种选择的取舍，为什么建议用快照）；三条铁律：日常不用 root、改配置先备份、`rm` 之前先 `ls`；学习法：**每个命令都配一个真实场景用一次**，只用一次就会忘 |
+| 重点与难点 | 别把"背命令"当学 Linux（命令可以查，机制查不到）；内核与发行版的边界（同一个内核，`apt` 与 `yum` 只是外壳不同） |
+| 实验 | 认自己的机器：`uname -a`、`cat /etc/os-release`、`nproc`、`free -h`、`df -h`，把五个数记下来，当作全程对比的基线 |
+| 面试点 | 一般不单独考；"你平时用什么发行版"是暖场题，能说出内核版本与发行版的关系就够 |
 | 页数 | 16 |
 
-### 模块 A · 进程与 IO（01–05）
+### 模块 A · 上手：能干活（01–09）
 
-#### 01 进程：fork 之后谁在跑
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | `ros2 launch` 按了 Ctrl-C，三个节点活下来两个 |
-| 核心内容 | 进程 = 地址空间 + 资源表 + 一个执行流；`fork` 的写时复制（父子共享物理页，写才复制）；`fork` 后立刻 `exec` 会替换整个地址空间，glibc 因此用 `posix_spawn`/`vfork` 抄近路；`wait/waitpid` 与僵尸（**已死的进程 kill 不动，只能由父进程回收**）；孤儿被 `systemd` 收养；进程组 / 会话 / `setsid` —— **Ctrl-C 是发给前台进程组，不是发给某个进程**；`ros2 launch` 的三段式关停（SIGINT → 超时 SIGTERM → SIGKILL） |
-| 关键页 | 「Ctrl-C 到底发给了谁」一张图：终端 → 进程组 → 每个子进程 |
-| 实验 | ① 写 fork 链，`ps -o pid,ppid,stat,wchan,cmd` 看 Z 与 R；② 写一个不响应 SIGINT 的节点丢进 launch，用 `time` 量出第几秒被 SIGKILL；③ `kill -9` 一个 D 状态进程（读 NFS/坏块），证明信号只在返回用户态前才被处理 |
-| 面试高频 | 僵尸怎么回收；`kill -9` 为什么有时无效；孤儿与守护进程；fork 的 COW 省了什么 |
-| 页数 | 24 |
-
-#### 02 文件描述符与 IO 模型：从 read 到 epoll
+#### 01 终端与 Shell：一条命令是怎么被执行的 ⭐⭐⭐
 
 | 项 | 内容 |
 |---|---|
-| 一句话现象 | 一个客户端卡住，整个服务不响应了 |
-| 核心内容 | fd 只是进程 fd 表的下标 → 指向打开文件描述（共享偏移）→ 指向 inode。`fork` 后父子**共享偏移**，所以两边都写会交错；`dup2` 与重定向；`ulimit -n` 与 DDS 开几百个 socket 的现实；阻塞 / `O_NONBLOCK` / `EAGAIN`；`select` 的 `FD_SETSIZE=1024` 天花板 → `poll` → `epoll` 的三个 syscall；**LT 与 ET**：ET 不读到 `EAGAIN` 就再也不通知（连接假死的第一名原因）；`epoll_wait` 返回 `EINTR` 必须循环 |
-| 关键页 | 三种模型的同一段伪代码三栏对照 + 各自的 syscall 次数 |
-| 实验 | ① 单线程阻塞 echo server，用第二个客户端证明"一个卡住全卡住"；② 改成 epoll ET，故意少读一次，观察假死；③ `ulimit -n 64` 后跑 DDS 节点，看哪个 syscall 先 `EMFILE` |
-| 面试高频 | epoll 为什么快；ET 必须配非阻塞的原因；fd 泄漏怎么查；`select` 的 1024 从哪来 |
+| 核心内容 | 终端（`tty`/`pts`）与 Shell 是两样东西；`bash`/`zsh` 的角色；**命令的四段结构**（命令 选项 参数 目标）与 `-la` / `--all` 两种写法；帮助四件套：`--help`、`man`（分节 1/2/3/5/8、`/` 搜索、`q` 退出）、`info`、`apropos`；Tab 补全为什么能补路径也能补命令；历史 `!!`、`!$`、`Ctrl-R`；别名与 `type`/`which`/`whereis` 的差别（**`which` 会骗人，`type -a` 才是真的**）；一条命令的完整旅程：Shell 解析 → 查 `PATH` → `fork` + `exec` → `wait` |
+| 重点与难点 | 为什么"命令不存在"有两种报错（`command not found` 是 `PATH` 里没有，`No such file or directory` 是找到了但文件本身不可执行/解释器不存在）；`type -a` 看同名命令的全部来源 |
+| 实验 | `type -a ls` 看它是别名还是二进制；给 `ls` 加一个别名再 `type -a`；`man -k copy` 反向查命令 |
+| 面试点 | Shell 与内核的分工；`PATH` 怎么用；内置命令与外部命令的区别（`cd` 为什么改不了父 shell 的目录） |
+| 页数 | 20 |
+
+#### 02 文件系统与路径：一切皆文件，inode 是什么 ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | **一切皆文件**：普通文件、目录、设备、管道、socket、`/proc` 下的虚拟文件（`cat /proc/cpuinfo` 就是在读内核）；FHS 目录树逐个说清：`/bin` `/etc` `/home` `/var`（日志在 `/var/log`）/`/tmp`（重启清空）/`/usr` `/opt` `/proc` `/sys` `/dev` `/mnt` `/media`；绝对路径与相对路径、`.` `..` `~` `-`；`cd -` 与 `pushd`/`popd`；**文件名只是目录里的一个映射，真正的文件体在 inode 上**；`ls -i` 看 inode；硬链接与软链接（`ln` / `ln -s`）、删掉源文件后两者的表现、软链接失效；文件类型七种（`-` `d` `l` `c` `b` `s` `p`），`ls -l` 第一位就读这个 |
+| 重点与难点 | 目录本身也是文件（它存的是"名字 → inode"的表）；硬链接不能跨分区、不能链目录；`/proc` 里的文件大小都是 0 |
+| 实验 | ① 造硬链接、软链接，`ls -li` 看 inode 是否相同；② `rm` 源文件，硬链接还能读、软链接变红；③ `cat /proc/meminfo` 证明虚拟文件真的存在 |
+| 面试点 | 硬链接与软链接的区别（**最常问**）；inode 存什么、不存什么；删了文件空间为什么不释放；`/proc` 是什么 |
+| 页数 | 22 |
+
+#### 03 文件操作与查找：ls / cp / find / tar / rsync ⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | `ls -l` 逐列读（权限 链接数 属主 属组 大小 时间 名字），九个字符怎么断句；`ls` 的 `-h -a -R -t -S -i`；`mkdir -p`、`cp -r`/`-a`（保留权限与时间）、`mv` 的两种含义（重命名与移动）、`rm -rf` 为什么危险、`touch`；**通配符 glob**（`*` `?` `[]` `{}`）与正则的区别（概念分水岭：glob 由 Shell 展开，正则由程序解释）；`find` 六个维度：`-name`（配通配符）/`-type`/`-size`/`-mtime`/`-user`/`-perm`，`-exec {} \;` 与 `| xargs` 的取舍；`locate`/`updatedb`；**归档与压缩是两件事**：`tar` 打包、`gzip`/`xz` 压缩，`tar czvf` 的字母各是什么；`rsync -av --delete` 增量同步 |
+| 重点与难点 | `cp -a` 与 `cp -r` 的差别（权限、时间戳、软链接）；`find -exec` 与 `xargs` 的边界（文件名带空格就炸）；`tar` 参数不带 `-` 也能跑 |
+| 实验 | ① `find /var/log -name "*.log" -mtime -7 -exec ls -lh {} \;`；② 用 `rsync --dry-run` 先看会删什么再真删；③ 造一个带空格的文件名，让 `xargs` 翻车再用 `-0` 修好 |
+| 面试点 | `find` 与 `locate` 区别；`cp -a` 干什么；`tar` 打出来的包为什么叫 tar.gz；`rsync` 比 `scp` 好在哪 |
+| 页数 | 22 |
+
+#### 04 文本处理：grep / sed / awk ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | **这是 Linux 最值钱的一讲**。`cat`（与 `tac`）、`less`（`/` 搜索、`G`、`F` 跟日志）、`head`/`tail -f`（追踪日志的唯一正确姿势）、`wc -l`；**grep**：`-i -r -n -v -c -o -E -A/-B/-C --include`，基础正则（`.` `*` `+` `?` `[]` `^` `$` `\<` `\>`），BRE 与 ERE 的区别；**sed**：`s///g`、`-i` 与 `-i.bak`、地址范围（`2,5d`、`/err/p`）、分组反向引用 `\1`；**awk**：`$1`/`$NF`、`-F`、`NR`/`NF`、`模式{动作}`、`END{sum}` 聚合、条件筛选；`sort`（`-k -n -r -u -t`）、`uniq -c`（**必须先 sort**）、`cut -d -f`、`tr`、`xargs -n -P -0`；最后用一条管道把"统计访问日志里 TOP10 IP + 错误率"跑出来 |
+| 重点与难点 | glob 归 Shell、正则归程序（承 03）；`sort | uniq -c | sort -rn` 这个三连为什么是标准动作；awk 的 `$0` 与 `$NF` 在不定长日志里的用法 |
+| 实验 | 造 1 万行假日志，跑：① TOP10 IP；② 按小时聚合请求数；③ 提取所有 5xx 的 URL 并去重计数；④ `sed -i` 批量替换前后对比 |
+| 面试点 | `grep` 与 `egrep` 区别；`awk` 取最后一列；`sort -k2 -n` 什么意思；怎么在 10 G 日志里找特定请求（**考的是流式处理意识，不是命令**） |
 | 页数 | 26 |
 
-#### 03 虚拟内存：地址、页、mmap
+#### 05 编辑器：vim 够用的那一半 ⭐⭐
 
 | 项 | 内容 |
 |---|---|
-| 一句话现象 | `top` 显示用了 3 GB，`ps` 的 RSS 只有 400 MB |
-| 核心内容 | 虚拟地址空间布局（text / rodata / data / bss / heap / mmap 区 / stack，`/proc/pid/maps` 逐行读懂）；四级页表与 TLB；**缺页中断**：minor（分配物理页）vs major（读盘）；`malloc` 的两条路 —— 小块走 `brk`/arena（阈值默认 128 KB，动态调整），大块走 `mmap`；线程栈默认 8 MB（`ulimit -s`），为什么 100 个线程就吃掉 800 MB 虚拟空间；`mmap` 共享内存与 `/dev/shm`（tmpfs）；**FastDDS 的 SHM 传输就走这里**，`ros2 topic hz` 大消息时 `/dev/shm` 会看到段文件；`mlockall` 把页钉住防缺页 |
-| 关键页 | VSS / RSS / PSS / USS 四个数各自在算什么（面试常问、实际最易混） |
-| 实验 | ① 同一程序 `malloc` 1 KB 与 1 MB 各 1000 次，`pmap -x` 看 brk 与 mmap 段条数；② 打印 `/proc/self/status` 的 `VmSize/VmRSS/VmSwap`，再 `mmap` 1 GB 不写，证明 RSS 不涨；③ 触摸 1 GB 前后测耗时，量与 major fault |
-| 面试高频 | 虚拟内存解决什么；RSS 与 VSS 区别；malloc 何时用 mmap；共享内存为什么快；缺页的代价 |
-| 页数 | 24 |
-
-#### 04 页缓存与持久化：write 之后数据在哪
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | rosbag2 录了两小时，拔电源，包打不开 |
-| 核心内容 | `write` 只把数据交给 page cache 就返回；脏页由内核回写线程按 `dirty_expire_centisecs`（默认 30 s）、`dirty_ratio`（默认 20%）刷盘；`fsync` / `fdatasync`（不刷 mtime）/ `O_SYNC` / `O_DSYNC` 的区别与代价；`O_DIRECT` 的对齐要求；`/proc/meminfo` 的 `Dirty` 是在刷多少；**顺序写 vs 随机写**在 SSD 上的数量级差异与队列深度；sqlite 的 journal/WAL 与 rosbag2 掉电损坏的真实链路 |
-| 关键页 | 「write 返回到数据落盘」的时间轴：一次 fsync 把 200 µs 变成 4 ms |
-| 实验 | ① 写 200 MB 测 `write` 耗时，再 `fsync` 计时，差两个数量级；② 循环写的同时读 `/proc/meminfo` 的 `Dirty`，看它涨到阈值才掉；③ `dd` 带 `oflag=direct` 与不带，量出 page cache 的假象 |
-| 面试高频 | write 成功就安全吗；fsync 与 fdatasync；为什么数据库要 WAL；page cache 与 buffer cache 的关系 |
-| 页数 | 20 |
-
-#### 05 进程间通信：pipe / socket / shm 的取舍
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | 同一个话题，同机两个节点 8 µs，跨机 400 µs |
-| 核心内容 | 五种手段的**拷贝次数与上下文切换次数**对照：pipe（`PIPE_BUF=4096` 以下原子）、FIFO、Unix domain socket（`AF_UNIX`，比 TCP 回环少一趟协议栈）、共享内存 + 信号量、`eventfd`/`signalfd`；POSIX `shm_open` + `ftruncate` + `mmap` 的完整流程与"谁负责 `shm_unlink`"；**DDS 为什么同机走 SHM、跨机走 UDP** —— 这是 ROS2 通信性能的分水岭；`SO_RCVBUF` 与背压 |
-| 关键页 | 一张"数据从 A 到 B 被拷了几次"的表，五种手段五行 |
-| 实验 | ① 同一份 1 MB 数据走 pipe / UDS / shm 各 1000 次，测吞吐与延迟；② 只改传输方式跑 `ros2 topic hz`，对比 SHM 开关（`FASTRTPS_DEFAULT_PROFILES_FILE`）；③ 写一个 `shm_unlink` 漏掉导致 `/dev/shm` 塞满 64 MB 的程序 |
-| 面试高频 | 共享内存为什么最快、代价是什么；UDS 与 TCP 回环的区别；DDS 的传输选择；管道为什么有 64 KB |
-| 页数 | 22 |
-
-### 模块 B · 中断与实时（06–08）
-
-#### 06 信号：唯一能打断你的东西
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | 程序里 `printf` 一行进度，Ctrl-C 之后整个进程挂住了 |
-| 核心内容 | 信号是**异步的、只有一位 pending 标志、标准信号不排队**（连发 10 个 SIGUSR1 可能只处理 1 次）；`signal` 与 `sigaction` 的差别（`SA_RESTART`、`SA_NODEFER`）；**handler 里只能调 async-signal-safe 函数** —— `printf`/`malloc` 在 handler 里会死锁，因为主线程正持着它们的内部锁；`EINTR` 与 `SA_RESTART` 的边界（`epoll_wait`/`nanosleep` 不自动重启）；SIGSEGV/SIGABRT → core dump 的开关（`ulimit -c`、`core_pattern`）；rclcpp 的 SIGINT 与 `rclcpp::shutdown()` |
-| 关键页 | 「handler 里调 printf 为什么死」的锁时序图 |
-| 实验 | ① handler 里 `printf` 与 `write(2)` 两版，前者在特定时序下卡死（可复现，附时序说明）；② 循环里连发 100 个 SIGUSR1，计数器只涨几次；③ `epoll_wait` 被定时信号打断，观察 `EINTR` 返回 |
-| 面试高频 | 信号与中断的区别；为什么 handler 要短；`EINTR` 处理；`kill -9` 为什么不可捕获；core 怎么开 |
-| 页数 | 22 |
-
-#### 07 调度：CFS、优先级与绑核
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | `nice -n -20` 改完，控制环还是偶尔迟到 20 ms |
-| 核心内容 | CFS 的 `vruntime` 与权重表（`nice` 差 1 级≈权重差 1.25 倍，不是线性）；`sched_latency` 与 `min_granularity`；`SCHED_FIFO`/`SCHED_RR` 需要 `CAP_SYS_NICE` 或 `RLIMIT_RTPRIO`（`/etc/security/limits.conf` 的 `rtprio`）；**FIFO 用满一个核会饿死 sshd**；优先级反转与 `PTHREAD_PRIO_INHERIT`；`sched_setaffinity` + `isolcpus` + cgroup `cpuset`；上下文切换的真实成本（几 µs）与会造成它的东西（锁、`sched_yield`、优先级抢占） |
-| 关键页 | 「一个核上同时要跑 FIFO 控制线程和 sshd」会发生什么 |
-| 实验 | ① 同负载下 `nice -20 / 0 / 19` 各跑 10 s，量完成量比例，验证 1.25 倍而非 20 倍；② `chrt -f 50` 跑忙循环，另开终端看能不能 ssh 进来；③ `taskset -c 0` 绑核前后测缓存命中差异 |
-| 面试高频 | CFS 怎么选下一个进程；nice 与 rtprio 的区别；为什么要绑核与隔离核；优先级反转怎么破 |
-| 页数 | 24 |
-
-#### 08 实时性：把 55 µs 拆开看
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | CPP 23 实测：1 ms 定时器系统性迟到 55 µs，但偶尔跳到 3 ms |
-| 核心内容 | 延迟的六个来源逐条给开关：**缺页**（`mlockall(MCL_CURRENT|MCL_FUTURE)`）、**cache/TLB 冷启动**（预热 + 绑核）、**SMI/固件**（关不掉，只能承认）、**中断与软中断**（`/proc/interrupts`、IRQ 亲和）、**频率调节**（`cpufreq` governor `performance`）、**cgroup CPU 限流**（`cpu.max = 200000 100000` 意味着每 100 ms 窗口只能跑 200 ms，打满后被节流的那个 Task 会看到成百毫秒的停顿 —— **云主机上这是最隐蔽的一类"卡顿"**）；`PREEMPT_RT` 已并入 6.12 主线；1 kHz 控制环的十条 checklist |
-| 关键页 | 一张"迟到 55 µs 的构成"瀑布图，六个来源各占多少 |
-| 实验 | ① 同一 1 kHz 循环，开/关 `mlockall`、`performance`/`powersave` 各跑 30 s，量 max 与 p99.9；② 人为把 cgroup 限额降到半核，观察周期性 100 ms 停顿；③ `cyclictest` 普通 vs `SCHED_FIFO`（权限不足时如实标注"本机测不出"） |
-| 面试高频 | 实时 Linux 要改什么；`mlockall` 干什么；为什么绑核；抖动怎么量（max 与 p99 都要看） |
-| 页数 | 22 |
-
-### 模块 C · 构建与观测（09–12）
-
-#### 09 动态链接：ld.so 到底在找什么
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | build 目录能跑，`colcon` 装完就 `error while loading shared libraries` |
-| 核心内容 | 编译 / 链接 / **加载**三段，报错分别长什么样；`.o` → `.a`（静态，把代码抄进可执行文件）vs `.so`（动态，只留 `NEEDED` 记录）；`ld.so` 的搜索顺序（`DT_RPATH` → `LD_LIBRARY_PATH` → `DT_RUNPATH` → `/etc/ld.so.cache` → `/lib /usr/lib`），**`RUNPATH` 与 `RPATH` 的优先级不同**是 CMake 时代最常见的坑；`ldd` 其实是"运行程序"，危险，正确姿势是 `objdump -p` / `readelf -d`；`undefined symbol` 的六种成因（符号被 `-fvisibility=hidden` 藏了、C++ 名字改编版本不符、静态库顺序、`dlopen` 的 `RTLD_LOCAL`、内联命名空间、ABI 断链）；`GLIBCXX_3.4.32 not found` 的本质；`LD_PRELOAD` + `dlsym(RTLD_NEXT)` 劫持 |
-| 关键页 | 一张"找一个 .so"的决策路径图，六个岔口六种报错 |
-| 实验 | ① 造一个 `undefined symbol`，用 `nm -D` 与 `readelf -d` 定位；② `LD_PRELOAD` 劫持 `malloc` 统计分配次数，对照 CPP 23 的"20 万次 new"；③ 两个 libstdc++ 版本下同一个二进制，复现 `GLIBCXX not found` |
-| 面试高频 | 静态库与动态库取舍；`LD_LIBRARY_PATH` 之后找哪；`undefined symbol` 是哪个阶段的错；ABI 与 API 的区别 |
-| 页数 | 24 |
-
-#### 10 CMake 与 ament：install 之后为什么跑不起来
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | `find_package(rclcpp)` 到底找到了什么文件 |
-| 核心内容 | target / 属性 / 生成器三件套；`install(TARGETS ... LIBRARY DESTINATION lib)` 与 install 布局；**CMake 在 install 时会清空构建期 RPATH** —— 这一条解释了 90% 的"装完跑不起来"；`package.xml` 的 `depend` 家族与 `ament_target_dependencies`；`local_setup.bash` 在拼 `AMENT_PREFIX_PATH`，`source` 的顺序会决定加载哪个版本；`pluginlib` 的 `dlopen` 路径来自 plugin 描述 XML，`ClassLoader` 报错的读法 |
-| 关键页 | 从 `find_package` 到 `dlopen` 的完整文件路径追踪图 |
-| 实验 | ① 手写最小 CMake 工程（不依赖 ROS2），`install` 后 `ldd` 看 `not found`，再加 `INSTALL_RPATH` 修好；② 两个 workspace 都装同名包，故意反序 `source`，看 `ros2 pkg prefix` 指错 |
-| 面试高频 | `find_package` 找的是 `.cmake` 还是 `.so`；RPATH 与 `LD_LIBRARY_PATH` 谁优先；为什么要 `source` 两次（`setup.bash` 与 `local_setup.bash`） |
-| 页数 | 22 |
-
-#### 11 观测（上）：`/proc`、`strace` 与"卡在哪"
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | 节点没输出，也不知道它在等什么 |
-| 核心内容 | `/proc/pid/` 目录里真正有用的九个文件：`status`（`VmRSS`/`Threads`/`SigQ`）、`stat`（第 14/15 字段是用户/内核态时间）、`wchan`（**它正睡在哪个内核函数上**，一眼看出是等锁还是等 IO）、`stack`、`fd/`（句柄泄漏一眼看穿）、`io`、`limits`、`maps`、`task/`；进程状态 `R/S/D/Z/T` 与 **`D` 不可中断睡眠**的含义；`load average` 为什么包含 `D`；`%wa` 与 `steal`（**云主机的 steal 高就是被邻居偷了 CPU**，你这台就是 2 vCPU 的 cgroup）；`ss -tulpn`、`lsof -p`；`strace -f -T -e trace=` 的正确用法与 `-c` 统计 |
-| 关键页 | 一个进程"到底在等什么"的判定树：先看状态，再看 `wchan`，再上 `strace` |
-| 实验 | ① 制造锁等待、磁盘等待、网络等待三个进程，各用 `wchan` 一句话判死因；② `strace -c` 跑一段 ROS2 节点，看时间花在哪个 syscall；③ 泄漏 fd 到 `EMFILE`，用 `/proc/pid/fd` 数出来 |
-| 面试高频 | `D` 状态是什么；load 高但 CPU 空；怎么找 fd 泄漏；strace 对性能的影响 |
-| 页数 | 24 |
-
-#### 12 观测（下）：`perf` 与 coredump 与"为什么慢"
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | CPU 100%，但代码里找不到热点 |
-| 核心内容 | `perf stat` 五个数：`IPC`、`cache-misses`、`branch-misses`、`context-switches`、`page-faults` —— 先判断是"算得多"还是"等得多"；`perf record -g` + 火焰图的读法（**看宽度不看高度**）；`perf` 权限（`perf_event_paranoid`）与容器里的现实；`coredump` 全流程：`ulimit -c`、`core_pattern`、`coredumpctl`；`gdb` 处理 core 的四个命令（`bt`、`thread apply all bt`、`frame N`、`info locals`）；**attach 活进程**排查死锁（承 CPP 16 的四种死锁形态，这次从内核视角看 `futex`） |
-| 关键页 | 火焰图一页 + 同一份程序 `perf stat` 改善前后的五个数对照 |
-| 实验 | ① 造一个 cache miss 主导 vs 分支预测主导的两个循环，用 `perf stat` 区分；② 造死锁，`gdb -p` + `thread apply all bt` 定位到两个 `pthread_mutex_lock`；③ 生成 core，离线 `bt` 出崩溃栈 |
-| 面试高频 | 怎么定位 CPU 热点；IPC 低说明什么；core 文件怎么产生与使用；死锁现场怎么取证 |
-| 页数 | 24 |
-
-### 模块 D · 部署与网络（13–15）
-
-#### 13 shell 与自启：systemd、udev 与环境变量的三个陷阱
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | SSH 里手动跑正常，做成开机自启就 `command not found` |
-| 核心内容 | 退出码与 `$?`；`set -e` 在 `if`/`管道`/`&&` 里的失效边界；`pipefail`；`xargs -0` 与 `find -print0`；`systemd` unit 的六个关键字段（`Type`/`ExecStart`/`Restart`/`Environment`/`After`/`WantedBy`）；**systemd 不读 `.bashrc`**，环境变量三条路（`Environment=`、`EnvironmentFile=`、`source setup.bash` 包一层）；`udev` 规则给串口/相机固定名字（`/dev/ttyUSB0` 变 `ttyUSB1` 是机器人第一大部署事故）；日志 `journalctl -u` |
-| 关键页 | 「同一个程序，三种启动方式，三套环境变量」三栏对照 |
-| 实验 | ① 写 unit 跑一个依赖 `AMENT_PREFIX_PATH` 的程序，故意漏环境变量复现失败再修；② 写 udev 规则给 USB 串口固定 `ttyROBOT`（无 USB 设备时用 `net` 子系统举例并标注） |
-| 面试高频 | 开机自启怎么做；为什么 `.bashrc` 不生效；怎么给设备固定名字；`Restart=` 的几种策略 |
-| 页数 | 20 |
-
-#### 14 网络：DDS 为什么跨机能通不能通
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | 两台机器 `ros2 topic list` 互相看不见，但 `ping` 通 |
-| 核心内容 | socket 生命周期与 `bind/listen/accept`；TCP 三次握手、四次挥手、`TIME_WAIT` 与 `SO_REUSEADDR`；**Nagle + 延迟 ACK 造成的 40 ms 小包延迟**与 `TCP_NODELAY`；UDP 无连接、无重传 —— **QoS 的 `RELIABLE` 是 DDS 自己在 UDP 之上做的重传**（这就是 ROS2 06 讲的底层）；**组播**：`IGMP`、`/proc/net/igmp`、为什么 VPN/容器/云主机常把组播掐掉 → 改 `Discovery Server` 单播；MTU 与分片（**一个 UDP 包超 MTU 就被切片，丢一片整包丢**）；`/proc/net/udp` 的 `drops` 列就是接收缓冲溢出；`SO_RCVBUF` 调大与背压 |
-| 关键页 | 「两台机器发现失败」的排查树：组播 → 防火墙 → 网卡多张 → 域 ID(`ROS_DOMAIN_ID`) |
-| 实验 | ① 用 `ss` 观察 `TIME_WAIT` 堆积与 `SO_REUSEADDR` 的作用；② 故意不开 `TCP_NODELAY` 量那个 40 ms；③ 发一个 2000 字节 UDP 包看 `IP` 分片计数；④ 禁用组播后切 `ROS_DOMAIN_ID`/Discovery Server 的差别 |
-| 面试高频 | TCP 与 UDP 取舍；`TIME_WAIT` 为什么存在；组播怎么工作；为什么 QoS reliable 在无线网上会堵 |
-| 页数 | 24 |
-
-#### 15 容器与部署：namespace + cgroup 拼出来的 docker
-
-| 项 | 内容 |
-|---|---|
-| 一句话现象 | 容器里 `ros2 topic list` 是空的 |
-| 核心内容 | 六种 namespace（`pid/mnt/net/ipc/uts/user`）各隔离什么；cgroup v2 的 `cpu.max`/`memory.max`/`pids.max` 与 `cpu.stat` 的 `throttled` 计数（**被限流的证据就在这里**）；`chroot` 与 `pivot_root`；镜像分层与 `--privileged` 的代价；**ROS2 容器化三条必知**：`--ipc=host` 才能用 SHM 传输、`--network=host` 才能用组播、`/dev` 直通 GPU 与串口；`/sys/fs/cgroup` 里读自己的配额（本机 `cpu.max = 200000 100000`，即 2 核） |
-| 关键页 | 「容器不是虚拟机」一张图：同一内核，只是换了视野 |
-| 实验 | ① 读自身 cgroup 的 `cpu.max`、`memory.max`、`cpu.stat`；② 在 cgroup 里跑满 CPU，看 `nr_throttled` 增长与延迟毛刺的相关性（承 08 讲） |
-| 面试高频 | 容器和虚拟机的区别；cgroup 和 namespace 各管什么；为什么 ROS2 容器要 `--network=host`；被限流怎么看出来 |
-| 页数 | 20 |
-
-### 模块 E · 收口（16）
-
-#### 16 面试冲刺：三张图，44 题
-
-| 项 | 内容 |
-|---|---|
-| 核心内容 | 三张"一页打通"的图：① 一次 `ros2 topic pub` 的全链路（从 `publish()` 到对端回调，标出每一层与可能出错的位置）；② 一个进程的全部资源表（fd、内存映射、信号、线程、cgroup）；③ 排障决策树（卡住 / 变慢 / 崩溃 / 通信不通 / 跑不起来 五个入口，各自三步）。44 题速答，每题一句结论 + 一句追问 |
-| 关键页 | 三张图各占一整页，可单独打印 |
+| 核心内容 | 三模式（普通/插入/命令），`Esc` 为什么是救命键；进入插入的六个键（`i a o O I A`）；移动（`hjkl` `w b e` `0 $` `gg G` `:n` `Ctrl-f/b`）；编辑（`x dd yy p u Ctrl-r` `cw r` `>>`）；搜索（`/` `?` `n N`）与替换（`:%s/a/b/g`、`:%s/a/b/gc`）；可视模式 `v`/`V`；分屏 `:sp` `:vsp`；最小 `.vimrc`（行号、缩进、搜索高亮）；`nano` 兜底（`Ctrl-O` 保存、`Ctrl-X` 退出）；现代替代：VS Code Remote 与 `vim` 不冲突 |
+| 重点与难点 | 不要在插入模式里找快捷键；`dd` 是剪切不是删除；`:q!` 与 `:wq` 的顺序焦虑其实是假的 |
+| 实验 | 用纯键盘完成：打开文件 → 跳到第 50 行 → 删 3 行 → 全局替换一个词 → 保存退出，全程不碰方向键 |
+| 面试点 | 一般不考；但"你平时用什么编辑器"是暖场题，答"vim 看服务器、VS Code 写代码"最稳 |
 | 页数 | 18 |
 
-### 附录
+#### 06 权限、用户与 sudo：九个位决定一切 ⭐⭐⭐
 
-- **附录 A · 面试 44 题**（`A-面试44题.md`）—— 按"现象"分组，不按学科分组，因为面试官也是从现象问起的
-- 附录 B · 命令速查（按场景组织，不按字母）—— 待逐讲落盘后汇总
-
----
-
-## 四、与既有课件的咬合点
-
-这张表是本课存在的理由：每一讲都接在别人留下的半句话后面。
-
-| 已有课件 | 讲到了哪 | LearningLinux 接手 |
-|---|---|---|
-| CPP 04 指针与内存分区 | 栈/堆/全局区在哪 | **03** 那四个区在内核侧长什么样（`/proc/pid/maps`） |
-| CPP 15 gdb / ASan | 用户态崩溃、插桩检测 | **06** core 怎么产生、**12** 进程死后的取证 |
-| CPP 16 线程与死锁 | 四种死锁形态 | **07** 谁被调度、**12** `futex` 视角的现场 |
-| CPP 23 55 µs 抖动 | 量到了，没拆开 | **08** 拆成六个来源，各给一个开关 |
-| CPP 17 CMake / ament | 会写 `find_package` | **09** 它在磁盘上找的到底是哪个文件 |
-| ROS2 01 入门 | 命令、路径、权限 | 不重复；**11** 直接进 `/proc` |
-| ROS2 06 QoS | RELIABLE / BEST_EFFORT 语义 | **14** 它在 UDP 之上怎么重传、为什么无线会堵 |
-| ROS2 07 工具链 | `ros2 topic hz` | **00** 一次发布有几个 syscall、**05** 同机为什么走 SHM |
-
----
-
-## 五、制作规范
-
-1. **每讲必须有真实验**。沿用 `tools/cpp_lab/` 的做法：一个 `l*_*.cpp` 或 shell 脚本，自带打印，`run_all.sh` 一条命令跑完。
-2. **页内所有数字来自本机实测**，输出原文进 `OBSERVED.txt`，正文逐字引用，不估算。
-3. **测不出的要写"测不出"**。权限不足（`SCHED_FIFO`、`perf`、`systemd`）、平台差异（严格别名、ARM 内存序）、环境限制（云主机 SMI）都要在页内明写并解释原因 —— 这一条在 CPP 附录 A 里已经立过规矩，继续保持。
-4. **版式**：`tools/decklib_paper.py`，13.33×7.5，左原理右实测输出。不用图片装饰，用真实终端截图或代码块。
-5. **每讲末尾一页"五个坑"** + 一页"动手任务"，任务的标准是**能自己验对错**。
-
----
-
-## 六、进度
-
-| 讲次 | 状态 |
+| 项 | 内容 |
 |---|---|
-| 00–16 | 大纲已定，待逐讲制作 |
-| 附录 A | ✅ 已完成（`A-面试44题.md`，44 题 + 三个完整案例） |
+| 核心内容 | `ls -l` 那九个位怎么断（`rwx` × 属主/属组/其他人）；**`rwx` 对文件和对目录含义完全不同**（目录的 `x` 是"能进去"、`r` 是"能列名字"、`w` 是"能增删条目"）；`chmod` 数字法与符号法（`755`、`u+x`、`g-w`）；`umask` 与新建文件的默认权限（文件 `666-umask`、目录 `777-umask`）；`chown`/`chgrp`；三个特殊位：**SUID**（`passwd` 为什么普通人能改密码）、**SGID**（目录里新建文件继承组）、**sticky**（`/tmp` 为什么别人删不掉你的文件）；用户与组：`/etc/passwd`、`/etc/shadow`、`/etc/group`、`useradd`/`usermod`/`passwd`、`id`、`groups`；`sudo` 与 `su` 的区别、`visudo`、`NOPASSWD`；ACL：`setfacl -m u:alice:rw`（多人协作场景） |
+| 重点与难点 | 目录的 `w` 必须配合 `x` 才生效；`umask` 是"扣掉"不是"设定"；SUID 在脚本上无效（内核拒绝）；为什么不该长期用 root |
+| 实验 | ① 造一个组共享目录（`chmod 2775` + `umask 002`），验证同组能互相改、别人不能；② 演示 `sticky` 位；③ `sudo -l` 看自己能干什么；④ 用 ACL 单独给一个用户开权限 |
+| 面试点 | `755` 和 `644` 分别给谁什么；`umask 022` 下新建文件是多少；SUID 的风险；`sudo` 和 `su` 区别（**超高频**） |
+| 页数 | 24 |
 
-制作顺序建议：先 01、02（P0 里最基础），再 11、12（最实用），最后 06（最容易被问倒）。08 与 15 需要 cgroup 权限，做的时候先验一次。
+#### 07 软件包管理：apt / dpkg / 源码编译 / pip ⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 包管理器解决什么（依赖、版本、卸载干净）；`apt update` 与 `apt upgrade` 的区别（**update 只更新索引**）；`install`/`remove`/`purge`/`search`/`show`/`depends`；`dpkg -l`（装了啥）、`-L`（这个包装了哪些文件）、`-S`（这个文件属于哪个包）；源在 `/etc/apt/sources.list` 与 `sources.list.d/`，GPG 签名为什么必须；`snap`/`flatpak` 一句话；**源码编译三步**（`./configure` → `make` → `sudo make install`）与 `--prefix`；`pip` 与 `venv`（为什么不能 `sudo pip install`）；依赖冲突长什么样 |
+| 重点与难点 | `apt remove` 留下配置文件、`purge` 才清干净；`make install` 装到哪里去了（默认 `/usr/local`）以及怎么卸；Debian 与 RedHat 两系的命令对照一页 |
+| 实验 | `dpkg -S $(which ls)` 查出 `ls` 属于哪个包；源码编译一个小工具到 `/opt` 再卸掉 |
+| 面试点 | `apt` 与 `dpkg` 的关系；怎么查一个命令属于哪个包；源码编译装的东西怎么卸载；`apt update` 与 `upgrade` 区别 |
+| 页数 | 20 |
+
+#### 08 环境变量与启动文件：为什么"我这儿能跑" ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 环境变量是什么（进程的一份字符串表，子进程继承）；`export`、`env`、`printenv`、`echo $PATH`；`PATH` 的顺序决定找到哪个同名命令；**四种 Shell 读不同的文件**：登录交互（`/etc/profile` → `~/.profile`）、非登录交互（`~/.bashrc`）、非交互（基本都不读，只继承环境）—— 这一张表能解释 90% 的"我这儿能跑"；`source` 与 `bash x.sh` 与 `./x.sh` 的三条路径；`~/.bash_profile` 与 `~/.bashrc` 的关系；改完怎么生效（`source ~/.bashrc`、`exec bash`）；`LANG`/`LC_ALL` 导致的中文乱码；`LD_LIBRARY_PATH` 先埋一句（23 讲展开） |
+| 重点与难点 | `ssh host "cmd"` 是非交互非登录 Shell，所以不读 `.bashrc`（**这是运维第一大坑**）；`sudo` 默认不继承你的环境 |
+| 实验 | ① 故意造两个同名命令在不同 `PATH` 目录，用 `type -a` 与 `which` 对比；② 在 `.bashrc` 里 `export` 一个变量，用 `ssh host 'echo $VAR'` 证明它没传过去 |
+| 面试点 | `PATH` 怎么工作；`.bashrc` 与 `.bash_profile` 区别（**超高频**）；为什么 SSH 手动跑正常、定时任务不行；`export` 到底做了什么 |
+| 页数 | 20 |
+
+#### 09 重定向、管道与引号：Linux 的表达力就在这 ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | **fd 0/1/2** 三兄弟；`>` 与 `>>`；`2>`；`2>&1` 与 `&>`；**顺序是有意义的**：`cmd > f 2>&1` 与 `cmd 2>&1 > f` 结果完全不同（前者都进文件，后者错误还在屏幕）；`<` 输入重定向；heredoc `<< EOF` 与 herestring `<<<`；`tee`（一边看一边存）；`/dev/null` 与 `/dev/zero`；管道：前一个的 stdout 接后一个的 stdin，**管道两侧在子 Shell 里跑，所以变量不会回流**（极常见的坑）；命令替换 `$()` 与反引号；引号三种：`''`（原样）、`""`（认变量）、不加引号（会分词 + glob）；转义 `\`；`bash -x` 调试整条流水线 |
+| 重点与难点 | `2>&1` 为什么必须放在 `>file` 之后（重定向是"当时那一刻"的复制，不是"以后跟着走"）；管道子 Shell 导致的 `while read` 变量丢失；不加引号的变量为什么会被空格劈开 |
+| 实验 | ① 同一命令两种 `2>&1` 顺序，一个日志全、一个只剩 stdout；② `cat f | while read l; do n=$((n+1)); done; echo $n` 打印空，改用 `< f` 就好；③ 一个不存在的命令，分别 `2>/dev/null` 与 `&>/dev/null` |
+| 面试点 | `2>&1` 什么顺序（**几乎是必问**）；管道和重定向区别；`|` 与 `>` 谁先执行；为什么 `while read` 里的变量出了管道就没了 |
+| 页数 | 24 |
+
+### 模块 B · 系统：进程、磁盘、网络、服务（10–14）
+
+#### 10 进程查看：ps / top / 状态 / load average ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 程序、进程、线程三者的关系（一个程序可跑成多个进程；一个进程至少一个线程）；`PID`/`PPID`/`PGID`；`ps aux` 与 `ps -ef` 的列义逐列讲（`VSZ` 与 `RSS` 差在哪、`STAT` 五个字母怎么读）；进程状态 `R`（跑或等 CPU）、`S`（可中断睡眠，绝大多数时间在这）、`D`（不可中断睡眠，**kill 不动的那种**）、`Z`（僵尸）、`T`（停止）；`top`/`htop`：`load average` 三个数的含义（1/5/15 分钟平均，**要和核数比**）、`%CPU` 可能超 100%、`RES` 才是真占的内存、按 `P`/`M` 排序；`pstree -p`、`pgrep -a`、`pidof`；`/proc/<pid>/` 目录初识（承 24 讲深挖） |
+| 重点与难点 | load 高不等于 CPU 忙（含 `D`）；`VSZ` 大不一定是问题；僵尸在 `ps` 里还看得见，但已经不是活进程 |
+| 实验 | ① 制造一个 `Z`（子进程退出、父进程不 `wait`）与一个 `D`（在慢设备上阻塞），用 `ps -o pid,stat,wchan,cmd` 认出来；② 用 `top` 观察单线程 100% 与多线程 200% 的显示差异 |
+| 面试点 | `D` 状态是什么（**高频**）；load average 怎么算；`ps` 与 `top` 区别；僵尸进程怎么处理 |
+| 页数 | 22 |
+
+#### 11 作业控制与信号：Ctrl-C、Ctrl-Z、kill -9 的真意 ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 前台与后台：`&`、`jobs -l`、`fg %1`、`bg`；`Ctrl-C`（SIGINT）、`Ctrl-Z`（SIGTSTP，**暂停不是杀死**）、`Ctrl-\`（SIGQUIT，带 core）；`nohup` 与 `disown`：为什么关掉终端进程会死（收到 `SIGHUP`）；`kill` 就是"发信号"这个事实（名字骗人）；**信号表**：`HUP(1) INT(2) QUIT(3) KILL(9) TERM(15) STOP(19) CONT(18) USR1 USR2 CHLD`；`TERM` 与 `KILL` 的区别（前者可捕获、可清理，后者内核直接抹掉，**所以永远先 TERM 再 KILL**）；`killall`/`pkill -f`/`kill -0` 探活；进程组与会话（Ctrl-C 发给**整组**，不是某个进程） |
+| 重点与难点 | `kill -9` 之后没有清理机会（临时文件、锁、socket 残留）；`nohup` 不等于"一定能活"，还要看标准输入输出是否被引用 |
+| 实验 | ① 跑 `sleep 300`，`Ctrl-Z` 后 `jobs` 看 `Stopped`，再 `bg`/`fg`；② 写一个捕获 `TERM` 打印"正在清理"再退出的程序，分别用 `TERM` 与 `KILL` 验证；③ `nohup ... &` 后关终端再回来 `ps` 看还在不在 |
+| 面试点 | `kill -9` 和 `kill -15` 区别（**必问**）；`Ctrl-Z` 之后程序去哪了；为什么关终端进程会死；`SIGHUP` 干什么 |
+| 页数 | 22 |
+
+#### 12 systemd 与 cron：开机自启、崩溃重拉、定时任务 ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | systemd 是 1 号进程、是所有服务的爹；`systemctl start/stop/restart/status/enable/disable/daemon-reload`；`enable` 与 `start` 是两件事；unit 类型（`.service` `.timer` `.socket` `.target`）；**手写一个 unit**：`[Unit]` 的 `Description`/`After`、`[Service]` 的 `Type`（`simple`/`forking`/`oneshot`/`notify`）/`ExecStart`/`Restart=on-failure`/`RestartSec`/`User`/`Environment`/`EnvironmentFile`、`[Install]` 的 `WantedBy=multi-user.target`；`journalctl -u name -f --since "10 min ago"`；日志落在 `journald`；**承 08 讲的环境变量坑**：systemd 不读 `.bashrc`，三条解法；`cron`：`crontab -e` 五段式、`*/5` 与 `@reboot`、**cron 的环境是最小环境**；`systemd timer` 作为现代替代（`OnCalendar`） |
+| 重点与难点 | 改完 unit 必须 `daemon-reload`，否则改的没生效（**最常见的"改了没用"**）；`Type=simple` 与 `forking` 选错会让 `status` 显示失败但其实在跑；`Restart=always` 会把崩溃日志刷爆 |
+| 实验 | ① 写一个每分钟写一行的脚本 + unit，`enable --now`，用 `status` 与 `journalctl -u` 确认它活着；② 手动 `kill -9` 它，观察 `Restart` 拉起并让 `RestartSec` 生效；③ 把程序改成依赖一个环境变量，故意不配，复现失败再修 |
+| 面试点 | `systemctl enable` 与 `start` 区别（**必问**）；服务起不来怎么查（`status` → `journalctl -u` → 手动跑 `ExecStart`）；cron 不执行怎么排查（环境、权限、路径）；`Restart=` 的几种值 |
+| 页数 | 24 |
+
+#### 13 磁盘与文件系统：df / du / inode / mount ⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | `df -h`（按文件系统看）与 `du -sh *`（按目录看）为什么经常对不上；**inode 耗尽**：`df -i`，小文件太多时"磁盘还有空间但写不进去"；**"空间没了但找不到大文件"**：文件被删了但仍有进程持有 fd（`lsof | grep deleted`），重启进程才释放；分区与文件系统（`ext4`/`xfs`）、`mkfs`/`fsck` 什么时候用；`mount`/`umount`、`/etc/fstab` 的六个字段与 `UUID` 写法、写错 fstab 会开不了机（`nofail` 救命）；swap 是什么、`swapon -s`；LVM 与 RAID 0/1/5/10 各一句话（知道概念就够） |
+| 重点与难点 | `df` 与 `du` 不一致的三种原因（deleted 文件、挂载点遮挡、文件系统保留块）；容器里的 `df` 看到的是宿主 |
+| 实验 | ① `df -i` 与造 10 万个小文件把 inode 吃满；② `rm` 一个大文件但保持进程持有 fd，证明 `df` 不降；③ 用 loop 设备挂载一个镜像文件（需权限，无权限时如实标注） |
+| 面试点 | 磁盘满了怎么办（**答 inode 与 deleted 两层才完整**）；`df` 与 `du` 区别；fstab 写错的后果 |
+| 页数 | 20 |
+
+#### 14 网络基础与排查：ip / ss / curl / tcpdump ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | `ip addr`（替代 `ifconfig`）、`ip route`、网卡命名（`eth0`/`enp3s0`/`lo`/`docker0`）；**端口与监听**：`ss -tulpn` 一列一列读，`lsof -i:8080` 找谁占着端口；连通性四步：`ping`（ICMP 通不通）→ `nc -zv`（端口开不开）→ `curl -v`（应用层说了什么）→ `tcpdump`（线上到底有没有包）；`curl` 的 `-v`/`-I`/`-X`/`-d`/`-H` 与"读一遍请求全过程"；DNS：`/etc/hosts` 优先级高于 DNS、`/etc/resolv.conf`、`dig`/`nslookup`；防火墙 `ufw` 三条命令（`allow`/`status`/`enable`）+ `iptables` 一句话；`tcpdump -i any -n port 80` 三条够用命令；HTTP 状态码与"是谁返回的"（你的服务，还是前面的 nginx） |
+| 重点与难点 | `ping` 通不代表端口通（ICMP 与 TCP 是两回事）；`ss` 里 `0.0.0.0:80` 与 `127.0.0.1:80` 的区别（**这是"外面连不上"的第一名原因**）；`curl` 会走 `http_proxy` 变量 |
+| 实验 | ① 起一个只监听 `127.0.0.1:8000` 的服务，从另一个网卡访问失败，改成 `0.0.0.0` 就好；② `ss -tulpn` 找占着 8080 的进程并 `kill`；③ `tcpdump` 抓一次 `curl`，看到三次握手与 HTTP 明文 |
+| 面试点 | 服务连不上怎么排查（**按四步答**）；`0.0.0.0` 与 `127.0.0.1` 区别；`ss` 与 `netstat` 区别；TIME_WAIT 是什么 |
+| 页数 | 22 |
+
+### 模块 C · 脚本：把重复劳动交出去（15–17）
+
+#### 15 Shell 脚本基础 ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | shebang `#!/usr/bin/env bash` 与三种执行方式（`bash x.sh` / `./x.sh` 需 `chmod +x` / `source x.sh` **在当前 Shell 里跑**）；变量（赋值等号两边不能有空格）、`${var}` 与参数展开（`${var:-默认}` `${#var}` `${var%.*}`）；**引号三态**（承 09）；条件：`test` / `[ ]` / `[[ ]]` 的差别（`[[ ]]` 支持 `&&` 与模式匹配且不做分词）、文件测试（`-f -d -e -r -x -s`）、数值（`-eq -ne -gt`）、字符串（`= != -z -n`）；`if/elif/else`、`case`；循环 `for`（列表、`{1..10}`、C 风格）、`while read -r line`、`until`；函数与 `local`；数组与 `"${arr[@]}"`；位置参数 `$1` `$@` `$#` `$?` `shift`；`$(...)` 取输出 |
+| 重点与难点 | `[ $a = $b ]` 不加引号在空值时直接语法错；`$@` 与 `$*` 的区别；数值比较不能用 `>`（会被当成重定向） |
+| 实验 | 写一个"批量给图片改名并归档"的脚本，要求：遍历、跳过非目标、处理带空格文件名、打印进度 |
+| 面试点 | `$@` 与 `$*` 区别；`[ ]` 与 `[[ ]]` 区别；`source` 与 `bash` 区别；怎么在脚本里判断文件存在 |
+| 页数 | 24 |
+
+#### 16 脚本健壮性：set -euo pipefail、trap、shellcheck ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | **`set -euo pipefail` 逐个拆**：`-e` 遇到非零就退出（但 `if`/`&&`/`||`/`!` 里的失败不触发、管道只看最后一个）、`-u` 用未定义变量报错、`-o pipefail` 让管道任一段失败就失败（**这才是 `-e` 的补丁**）；`trap 'cleanup' EXIT INT TERM` 清理临时文件与子进程；退出码约定（0 成功、非 0 分类）；`mktemp` 而不是 `/tmp/xx`；日志函数（时间戳 + 级别）；`getopts` 解析参数与 `-h`；`shellcheck` 把脚本从"能跑"提到"不坑人" |
+| 重点与难点 | `-e` 在命令替换、函数、子 Shell 里的失效边界（**Shell 最反直觉的地方**）；`trap EXIT` 里不能再 `exit` 造成递归 |
+| 实验 | 拿一段"看起来对"的脚本跑 `shellcheck`，逐条修完，记录每条规则在防什么事故 |
+| 面试点 | `set -e` 有什么坑；脚本怎么保证中途失败也清理干净；怎么让脚本可重入 |
+| 页数 | 22 |
+
+#### 17 实战：日志统计、批量处理、监控与备份 ⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 四个能直接用在岗位上的脚本：① **日志日报**（从原始日志到"每小时请求数 / TOP10 路径 / 错误率"三行结论）；② **批量处理**（改名、转码、按日期归档，带 dry-run）；③ **监控告警**（CPU/内存/磁盘/进程存活，超阈值发通知，带去抖）；④ **备份**（`rsync` 增量 + `tar` 全量 + 保留 N 份 + 校验）。每个都给"先 dry-run 再执行"的骨架 |
+| 重点与难点 | 幂等（重复跑不炸）；可观测（跑完能说清干了什么）；出错要留证据（写日志文件而不是只打屏幕） |
+| 实验 | 四个脚本各跑一遍，其中一个故意在中途 `kill -9`，验证 `trap` 清理与下次能续 |
+| 面试点 | 让你"现场写个脚本"时的评分点：引号、`set -e`、错误处理、日志，四样占三样就够好 |
+| 页数 | 20 |
+
+### 模块 D · 内核：为什么快、为什么卡（18–22）
+
+#### 18 进程模型：fork / COW / 僵尸 / 进程组 ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 进程 = 地址空间 + 资源表（fd 表、信号表）+ 至少一个执行流；`fork` 的返回值为什么有三种（`-1` / `0` / `>0`）；**写时复制**：`fork` 后父子共享物理页，谁写谁复制（所以 `fork` 很快，但不是零成本）；`exec` 替换整个地址空间（**`fork` + `exec` 才等于"启动一个程序"**）；`wait`/`waitpid` 回收；僵尸与孤儿的形成与处理；进程组（`PGID`）与会话（`SID`）、`setsid`；**一次 `ls` 的完整生命周期**：Shell `fork` → 子进程 `exec ls` → `ls` 退出 → Shell `wait` 收回；前台进程组与终端信号（承 11 讲） |
+| 重点与难点 | `fork` 之后子进程从哪一行开始执行（`fork` 的返回处）；COW 与 `vfork` 的取舍；为什么 `exec` 失败后子进程必须 `_exit` 而不是 `return` |
+| 实验 | 写一个 `fork` 三次的链式程序，打印 `pid/ppid` 并用 `pstree -p` 对照；把 `fork` 换成 `vfork` 观察行为差异；故意不 `wait` 制造僵尸 |
+| 面试点 | `fork` 返回值；COW 是什么、省了什么；僵尸怎么产生；`fork` 与 `exec` 各做什么（**必问**） |
+| 页数 | 22 |
+
+#### 19 文件描述符与 IO 模型：epoll 与 LT/ET ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | fd 是进程 fd 表的下标 → 表项指向"打开文件描述"（含偏移量与状态标志）→ 再指向 inode；**`fork` 后父子共享偏移**（承 18）、`dup2` 与重定向（回到 09 讲的真相）；`ulimit -n` 与 `EMFILE`；阻塞 / `O_NONBLOCK` / `EAGAIN`；`select`（`FD_SETSIZE=1024` 天花板）→ `poll` → `epoll` 的三个 syscall（`epoll_create1`/`epoll_ctl`/`epoll_wait`）；**水平触发与边缘触发**：ET 必须非阻塞且必须读到 `EAGAIN`，否则连接假死；`epoll_wait` 返回 `EINTR` 要重试 |
+| 重点与难点 | "一个连接一个线程"为什么撑不住（内存 + 上下文切换）；ET 忘了读完的后果；`epoll` 的注册开销什么时候不划算 |
+| 实验 | ① 单线程阻塞 echo server，第二个客户端一连就卡住全服务；② 改成 `epoll` LT 再来一次；③ 改成 ET 但故意少读一次，观察假死；④ `ulimit -n 64` 后狂开连接，看哪一步 `EMFILE` |
+| 面试点 | `epoll` 比 `select` 快在哪（**三点都要说**）；LT 与 ET 区别；为什么 ET 要非阻塞；fd 泄漏怎么查 |
+| 页数 | 24 |
+
+#### 20 内存管理：虚拟地址、malloc、mmap、缺页、OOM ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 虚拟地址空间布局（text / rodata / data / bss / heap / mmap 区 / stack），用 `/proc/<pid>/maps` 逐行对上；为什么需要虚拟内存（隔离、简化、超额分配）；页表与 TLB、页大小 4 KB；**缺页中断**：minor（分配物理页，微秒）vs major（读盘，毫秒）；`malloc` 的两条路：小块走 `brk`/arena（**阈值默认 128 KB，且会动态调整**），大块走 `mmap`，`free` 后是否还给 OS；线程栈默认 8 MB（`ulimit -s`），100 个线程就吃掉 800 MB 虚拟空间；`mmap` 共享内存与 `/dev/shm`（tmpfs，占内存不占盘）；`mlockall` 钉住页；OOM killer 按 `oom_score` 挑人，`dmesg` 与退出码 137 怎么对上；VSS/RSS/PSS/USS 四个数各是什么 |
+| 重点与难点 | RSS 不涨但程序"占内存"；`fork` 之后 RSS 会重复计数（PSS 才是分摊后的）；OOM 时杀的不一定是最大的那个（看分数） |
+| 实验 | ① `malloc` 1 KB 与 1 MB 各 1000 次，`pmap -x` 看 brk 段与 mmap 段条数变化；② `mmap` 1 GB 不写，证明 RSS 不涨，再逐页写，量 major/minor fault；③ 故意吃满内存看 OOM 杀谁（限制在子进程里，谨慎） |
+| 面试点 | 虚拟内存解决什么；RSS 与 VSZ 区别；`malloc` 何时用 `mmap`；共享内存为什么快；缺页代价；OOM 怎么挑人 |
+| 页数 | 24 |
+
+#### 21 存储与持久化：page cache、fsync、顺序与随机 ⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | `write` 只把数据交给 page cache 就返回；脏页由内核按 `dirty_expire_centisecs`（默认 30 s）与 `dirty_ratio`（默认 20%）回写；`fsync` / `fdatasync`（不刷 mtime）/ `O_SYNC` / `O_DIRECT`（绕过缓存，有对齐要求）；`/proc/meminfo` 的 `Dirty`；顺序写与随机写在 SSD（GC、队列深度）与 HDD（寻道）上的差距；`dd` 为什么测不准（不加 `oflag=direct` 测的是缓存）；日志型存储（WAL）为什么都用顺序写 |
+| 重点与难点 | "write 成功"与"数据安全"是两件事；`fsync` 的代价是两三个数量级；page cache 与 buffer cache 早就是一套 |
+| 实验 | ① 写 200 MB，量 `write` 与 `fsync` 各多久；② 循环写的同时盯 `/proc/meminfo` 的 `Dirty` 涨落；③ `dd` 加与不加 `direct` 的差异 |
+| 面试点 | 数据落盘靠什么保证；`fsync` 与 `fdatasync`；数据库为什么要 WAL；掉电会丢多少 |
+| 页数 | 20 |
+
+#### 22 调度与实时：CFS、SCHED_FIFO、绑核、cgroup 限流 ⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | CFS 用 `vruntime` 选下一个进程；`nice` 是权重，**差 1 级约 1.25 倍，不是线性**；`SCHED_FIFO`/`SCHED_RR` 需要 `CAP_SYS_NICE` 或 `RLIMIT_RTPRIO`（`/etc/security/limits.conf`）；**FIFO 用满一个核会饿死同核的一切，包括 sshd**；优先级反转与 `PTHREAD_PRIO_INHERIT`；`sched_setaffinity`/`taskset`、`isolcpus`、cgroup `cpuset`；**cgroup v2 的 `cpu.max`**：`200000 100000` = 每 100 ms 最多跑 200 ms（2 核），用完就被压到窗口结束 → 周期性百毫秒停顿，`cpu.stat` 的 `nr_throttled` 是证据；实时抖动六个来源（缺页、cache/TLB 冷、SMI、中断、频率调节、cgroup 限流）；`PREEMPT_RT` 已并入 6.12 主线 |
+| 重点与难点 | `nice` 给不了实时；周期性强停顿优先怀疑限流与回写，而不是代码；`SCHED_FIFO` 是"能把自己锁在门外"的权限 |
+| 实验 | ① 同负载下 `nice -20 / 0 / 19` 各跑 10 s，量完成量比例（验证 1.25 倍）；② `taskset -c 0` 前后测同一循环耗时；③ 读自己 cgroup 的 `cpu.max`/`cpu.stat`，人为压满看 `nr_throttled` 上涨与延迟毛刺的相关性 |
+| 面试点 | CFS 怎么选进程；`nice` 与实时优先级区别；为什么要绑核；抖动怎么量（max 与 p99.9 都要）；容器里为什么会周期性卡 |
+| 页数 | 24 |
+
+### 模块 E · 工程：构建、调试、隔离（23–26）
+
+#### 23 编译、链接与动态库：undefined symbol 的六种成因 ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 四步：预处理 → 编译 → 汇编 → 链接；`.o` → `.a`（代码抄进可执行文件）vs `.so`（只留 `NEEDED` 记录）；`ld.so` 的搜索顺序：`DT_RPATH`（无 `RUNPATH` 时）→ `LD_LIBRARY_PATH` → `DT_RUNPATH` → `/etc/ld.so.cache` → `/lib`、`/usr/lib`；**`RPATH` 与 `RUNPATH` 优先级不同**；`ldd` 其实是"运行程序"，正确姿势是 `objdump -p` / `readelf -d`；`undefined symbol` 的六种成因（符号被 `-fvisibility=hidden` 藏了、C++ 名字改编不匹配、静态库顺序、`dlopen` 的 `RTLD_LOCAL`、内联命名空间、ABI 断链）；`GLIBCXX_3.4.x not found` 的本质；`LD_PRELOAD` + `dlsym(RTLD_NEXT)` 劫持；`$ORIGIN` 相对 RPATH |
+| 重点与难点 | 编译错 / 链接错 / 运行错三者报错长相完全不同，先分清再查；`RPATH` 与 `GLIBCXX` 两类报错看起来像，修法完全不同 |
+| 实验 | ① 造一个 `undefined symbol`，用 `nm -D`、`readelf -d`、`LD_DEBUG=libs,symbols` 三步定位；② `LD_PRELOAD` 劫持 `malloc` 统计分配次数；③ 造一个 `$ORIGIN` RPATH 让程序在任意目录都能跑 |
+| 面试点 | 静态库与动态库取舍；`LD_LIBRARY_PATH` 之后找哪（**顺序要能背**）；`undefined symbol` 是哪个阶段的错；ABI 与 API 区别；`$ORIGIN` 干什么 |
+| 页数 | 24 |
+
+#### 24 调试与观测：gdb、core、strace、perf、/proc ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | **先分类再选工具**：卡住 / 变慢 / 崩溃 / 吃满，四个入口四条路径；`gdb` 七个动作（`run` `bt` `frame N` `info locals` `p` `n/s` `thread apply all bt`）与 `gdb -p` attach 活进程；**core dump**：`ulimit -c unlimited`、`/proc/sys/kernel/core_pattern`（被管道接走就不是文件）、`coredumpctl`；`strace -f -T -e trace=` 与 `-c` 统计，看"卡在哪个系统调用"；`ltrace`；**`/proc/<pid>/` 九个有用文件**：`status`（`VmRSS`/`Threads`）、`stat`、`wchan`（**它睡在哪个内核函数上**）、`stack`、`fd/`、`io`、`limits`、`maps`、`task/`；`perf stat` 五个数（IPC、cache-misses、branch-misses、context-switches、page-faults）判断"算得多"还是"等得多"；`perf record -g` 与火焰图（**看宽度不看高度**）；`perf` 权限（`perf_event_paranoid`）与容器里的限制 |
+| 重点与难点 | 排障顺序是"先证明在哪一层"，不是"先猜代码哪里错"；`bt` 只看当前线程，死锁要看 `thread apply all bt`；没有 core 时先查三个开关 |
+| 实验 | ① 制造锁等待、磁盘等待、网络等待三个进程，各用 `wchan` 一句话判死因；② 造死锁用 `gdb -p` + `thread apply all bt` 定位；③ 两个循环一个 cache miss 主导、一个分支预测主导，用 `perf stat` 区分；④ 生成 core 并离线出栈 |
+| 面试点 | 进程卡住第一步做什么（**答状态 + `wchan`**）；怎么定位 CPU 热点；core 怎么产生；`strace` 的代价；`perf` 与 `gdb` 分别管什么 |
+| 页数 | 26 |
+
+#### 25 容器与隔离：namespace + cgroup 拼出的 docker ⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | 容器不是虚拟机：**同一内核，只是换了视野**；六种 namespace（`pid`/`mnt`/`net`/`ipc`/`uts`/`user`）各隔离什么；cgroup v2 的 `cpu.max`/`memory.max`/`pids.max` 与 `cpu.stat`；`chroot` 与 `pivot_root`；镜像分层与 `--privileged` 的代价；`docker run` 六个常用参数（`-v`/`-p`/`--net=host`/`--ipc=host`/`--restart`/`-it`）；在容器里读自己的配额（`/sys/fs/cgroup/`） |
+| 重点与难点 | `--net=host` 与 `--ipc=host` 什么时候必须；容器里 `df` 看到的是宿主；被限流的证据在 `cpu.stat` |
+| 实验 | ① 读自身 cgroup 的 `cpu.max`/`memory.max`/`cpu.stat`；② 在配额里跑满 CPU，看 `nr_throttled` 与延迟毛刺（承 22 讲） |
+| 面试点 | 容器与虚拟机区别（**必问**）；namespace 与 cgroup 各管什么；为什么容器里看不到宿主进程；`--privileged` 的风险 |
+| 页数 | 20 |
+
+#### 26 安全与运维常识 ⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | SSH：密钥登录（`ssh-keygen` → `ssh-copy-id` → 关密码登录）、`~/.ssh/config` 别名、`ProxyJump`；最小暴露面（只开必要端口、`ufw`、`ss` 自查）；账号安全（禁 root 直登、用 `sudo` 而非 `su`、`authorized_keys` 权限 600）；日志与审计（`last`、`lastb`、`/var/log/auth.log`、`journalctl` 里的登录失败）；备份 3-2-1 与"备份要能恢复"（没恢复过的备份等于没有） |
+| 重点与难点 | 权限 600 是 SSH 的硬要求；备份的验证比备份本身重要 |
+| 实验 | 生成密钥、配置 `~/.ssh/config`、用 `ufw` 只放行一个端口并用 `ss` 验证 |
+| 面试点 | 怎么安全地给别人临时权限；怎么看有没有人试图爆破；备份策略 |
+| 页数 | 16 |
+
+### 模块 F · 收口（27）
+
+#### 27 面试冲刺：三张图、三组题、三个案例 ⭐⭐⭐
+
+| 项 | 内容 |
+|---|---|
+| 核心内容 | **三张一页图**：① 一次请求 / 一次程序执行的全链路（Shell → fork/exec → 你的进程 → 系统调用 → 内核 → 设备），标出每层可能出错的位置；② 一个进程的全部资源表（fd 表、内存映射、信号、线程、cgroup 配额）；③ 排障决策树（卡住 / 变慢 / 崩溃 / 通信不通 / 起不来 五个入口，各自三步）。**三组题**：会用级（命令）、懂原理级（机制）、能定位级（排查路径）。**三个案例**：周期性卡顿、服务杀不干净、换机器跑不起来 |
+| 重点与难点 | 面试要的是"四段式"：现象 → 怀疑哪层 → 用什么验证 → 改哪个开关。**不要一上来讲原理** |
+| 页数 | 20 |
+
+---
+
+## 五、附录
+
+| 附录 | 内容 | 状态 |
+|---|---|---|
+| A · 面试 44 题 | 按现象分组，每题一句结论 + 面试官追问方向，另附三个完整排查案例 | ✅ 已完成 |
+| B · 场景速查 | 按"我要做什么"组织（找大文件、查端口占用、看谁改了文件、批量改名…），不按字母 | 待做 |
+| C · `/etc` 配置文件地图 | 哪 12 个文件必须认识、改错了会怎样 | 待做 |
+
+---
+
+## 六、制作规范
+
+1. **每讲必须有能跑的演示**。命令类实验写成脚本放 `labs/lNN/`，一条命令跑完，输出可对照。
+2. **页内所有数字来自本机实测**，输出原文进 `OBSERVED.txt`，正文逐字引用，不估算。
+3. **测不出的要写"测不出"**。容器里没权限（`systemd`、`mount`、`SCHED_FIFO`、`perf`）、平台差异（ARM 内存序）、云主机（SMI、`steal`）都要在页内明写并解释原因。
+4. **版式**：`tools/decklib_paper.py`，13.33×7.5，左原理右实测/终端输出。
+5. **每讲末尾**一页"五个坑" + 一页"动手任务"，任务的标准是**能自己验对错**。
+6. **命令一律给全称与出处**（`man` 章节号），不写"网上查"。
+
+---
+
+## 七、进度
+
+| 模块 | 讲次 | 状态 |
+|---|---|---|
+| A 上手 | 01–09 | 大纲已定 |
+| B 系统 | 10–14 | 大纲已定 |
+| C 脚本 | 15–17 | 大纲已定 |
+| D 内核 | 18–22 | 大纲已定 |
+| E 工程 | 23–26 | 大纲已定 |
+| F 收口 | 27 | 大纲已定 |
+| 附录 A | — | ✅ 44 题 |
+
+制作顺序建议：**01 → 02 → 09 → 04**（前四讲覆盖日常 70% 的操作），然后 **10 → 11 → 12**（系统层），再 **18 → 19 → 20**（内核层）。13、25、26 这三讲受容器权限限制，做之前先验环境。
