@@ -1,0 +1,8 @@
+deduce_err.cpp: In function ‘int main()’:
+deduce_err.cpp:2:27: error: no matching function for call to ‘max_of(int, double)’
+    2 | int main() { return max_of(3, 5.0); }
+      |                     ~~~~~~^~~~~~~~
+deduce_err.cpp:1:25: note: candidate: ‘template<class T> T max_of(T, T)’
+    1 | template <typename T> T max_of(T a, T b) { return a > b ? a : b; }
+      |                         ^~~~~~
+deduce_err.cpp:1:25: note:   template argument deduction/substitution failed:

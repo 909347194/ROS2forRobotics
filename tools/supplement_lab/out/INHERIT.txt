@@ -1,0 +1,20 @@
+== 1) 隐藏：派生类同名函数挡住基类全部重载 ==
+Base::g(int)
+Derived::g(double)
+
+== 2) 重写：虚函数走动态绑定 ==
+Derived::speak
+
+== 3) using Base::g 解除隐藏 ==
+Base::g(int)
+Fixed::g(double)
+
+== 4) 同名静态成员是隐藏，不是继承 ==
+  Base::counter    = 0
+  Derived::counter = 100
+  Derived::counter += Base::counter;  // 两个独立计数器
+  Derived::counter = 100
+  Base::counter    = 0（没被改）
+
+== 5) 默认参数静态绑定、函数体动态绑定 ==
+Derived::speak

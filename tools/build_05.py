@@ -120,6 +120,26 @@ text(s, 0.62, 5.78, 12.08, 0.45,
      "参数文件、CSV 标定数据、话题名拼接——string 的数值转换是机器人工具程序的日常。",
      size=12, color=C["gray"])
 
+# ============ 06c string 接口速查（实测） ============
+s = blank(prs); rect(s, 0, 0, W, H, fill=C["white"])
+head(s, "PART 01 · 容器", "string 九组接口速查：按用途查，按行为记")
+table(s, 0.62, 1.78, 12.08, [1.55, 3.05, 3.35, 4.13],
+      [["用途", "常用接口", "返回什么", "实测行为与坑"],
+       ["查找", "find / rfind", "位置或 npos", "找不到返回 npos（18446744073709551615），不能跟 -1 比"],
+       ["截取", "substr(pos, n)", "新 string", "越界抛 std::out_of_range，不静默截断"],
+       ["拼接", "+= / append / +", "string 或 void", "+= 原地最省；反复 + 会反复分配"],
+       ["比较", "compare / == / <", "int 三态", "compare 返回 -13 / 0 / +13，不是 bool"],
+       ["增删", "insert / erase / replace", "新 string 或迭代器", "都是原地改；erase 返回新 end"],
+       ["取值", "at / [] / front / back", "char 引用", "at 越界抛异常；[] 越界是未定义行为"],
+       ["转换", "stod / stoi / to_string", "数值 / string", "非法输入抛异常；C++17 可用 from_chars"],
+       ["视图", "c_str / string_view", "const char* / 视图", "都指向原串；原串销毁后 view 悬垂"]],
+      size=11.5, row_h=0.495)
+callout(s, 0.62, 6.30, 12.08, 0.58,
+        [("本机实测（g++ 13.3）：", {"color": C["note_ink"], "bold": True}),
+         ("npos 真实值 18446744073709551615；substr(99) 抛 out_of_range；"
+          "\"base_link\".compare(\"odom\") = -13；string_view 指向已析构的临时串时 size 仍是 9，但内存已释放。", {})],
+        tone="amber", size=11.5)
+
 # ============ 07 vector size vs capacity ============
 s = blank(prs); rect(s, 0, 0, W, H, fill=C["white"])
 head(s, "PART 01 · 容器", "vector：size 与 capacity 不是一回事")

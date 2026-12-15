@@ -1,0 +1,30 @@
+
+== 1) find / npos：没找到返回 npos，不是 -1 ==
+  find("scan")      = 1
+  find("lidar")     = 18446744073709551615  (== string::npos)
+  npos 的真实值      = 18446744073709551615 (无符号，等于最大)
+  判定要跟 npos 比，不能跟 -1 比
+  != npos 分支：找不到
+
+== 2) substr：越界抛异常，不静默截断 ==
+  substr(1, 4)  = scan
+  substr(99)    =   substr(99)    抛异常: basic_string::substr: __pos (which is 99) > this->size() (which is 11)
+  at(99) 同样抛 std::out_of_range
+
+== 3) compare 返回三态，不是 bool ==
+  "base_link".compare("odom") = -13 (>0 表示 a 大)
+  "odom".compare("base_link") = 13 (<0)
+  相等时 = 0
+
+== 4) erase / replace：都是原地改，返回新 end ==
+  erase(5) 后 = front
+  replace 后  = a_-_c
+
+== 5) c_str 与 string_view 的边界 ==
+  c_str() 返回 const char*，指向内部缓冲，raw[0]=/
+  string_view 不拥有内存，长度=11，切片 substr(1,4)=scan
+  临时 string 的 view 会悬垂：
+  tmp 已析构，bad.size() 仍是 9（但指向已释放内存）
+
+== 6) += 与 + 的代价 ==
+  reserve 后 += 不反复扩容

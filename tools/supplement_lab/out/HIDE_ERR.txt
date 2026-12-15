@@ -1,0 +1,9 @@
+hide_err.cpp: In function ‘int main()’:
+hide_err.cpp:11:7: error: cannot convert ‘int’ to ‘const std::string&’ {aka ‘const std::__cxx11::basic_string<char>&’}
+   11 |   d.g(1);          // 错误：Base::g(int) 被 Derived::g 隐藏了
+      |       ^
+      |       |
+      |       int
+hide_err.cpp:7:10: note:   initializing argument 1 of ‘void Derived::g(const std::string&)’
+    7 |   void g(const std::string&) {}   // 派生类只声明这一个重载
+      |          ^~~~~~~~~~~~~~~~~~

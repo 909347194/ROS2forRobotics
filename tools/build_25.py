@@ -676,8 +676,9 @@ Q.append(dict(
     follow=[
         "`override` 和 `final` 各解决什么问题？",
         "为什么 `using Base::f;` 能解决隐藏？名字查找发生在哪个阶段？",
+        "同名静态成员算隐藏还是继承？（B09 有本机实测：两个独立计数器）",
     ],
-    course="P3 的 `GreaterF::operator()` 与 `std::greater` 是重载；`LowPass::push` 对 `Filter::push` 是重写，`override` 保证签名没错。",
+    course="B09「同名成员的三种命运」讲过隐藏/重写/重载与 `using` 解法；P3 的 `GreaterF::operator()` 与 `std::greater` 是重载，`LowPass::push` 对 `Filter::push` 是重写，`override` 保证签名没错。",
     right=[
         ("code", """struct Base {
   virtual void f(int x = 10) const { /* ... */ }
