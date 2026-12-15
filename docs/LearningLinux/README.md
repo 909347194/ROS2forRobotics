@@ -106,11 +106,16 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 - **实验（全部本机真跑，`/tmp/lx05`）**：① 十条 `set -e` 各写一个脚本逐条跑；② `mktemp` + `trap` 后 `kill -TERM` 看清理；③ 改名脚本先空跑；④ `shellcheck` 修掉自己的 SC2086
 - **面试**：`$@` 与 `$*`（**必问**）、`[ ]` 与 `[[ ]]`、`source` 与 `bash` 的进程差别、`set -e` 有什么坑（能说出六停四停就是加分）、`trap` 用来干什么、`local` 不写会怎样
 
-### 05 进程与信号（26 页）
+### 05 进程与信号（26 页）✅
 
-- **讲什么**：程序/进程/线程；`PID`/`PPID`/`PGID`；`ps aux` 与 `ps -ef` 逐列（`VSZ` 与 `RSS` 差在哪）；状态 `R`/`S`/**`D`（kill 不动的那种）**/`Z`/`T`；`top`/`htop`；**`load average` 要和核数比，且含 `D`**；`nice`/`renice`（**只是权重，给不了实时**）；前台后台、`jobs`/`fg`/`bg`；**`Ctrl-C`（INT）/`Ctrl-Z`（TSTP 暂停不是杀）/`Ctrl-\`（QUIT 带 core）**；信号表；**`TERM` 与 `KILL` 的区别**（前者可捕获可清理，后者内核直接抹掉）；`killall`/`pkill -f`/`kill -0`；`nohup` 与 `disown`（关终端为什么死：`SIGHUP`）；**Ctrl-C 发给整个前台进程组**；`/proc/<pid>/` 初识（`status`/`stat`/`wchan`/`fd/`）
-- **实验**：① 造 `Z` 与 `D`，用 `ps -o pid,stat,wchan,cmd` 认出来；② `sleep 300` → `Ctrl-Z` → `jobs` → `bg`/`fg`；③ 写一个捕获 `TERM` 打印"正在清理"的程序，分别用 `TERM` 与 `KILL` 验证；④ `nohup` 后关终端再回来看还在不在
-- **面试**：`kill -9` 与 `-15` 区别（**必问**）、`D` 状态是什么、`Ctrl-Z` 之后程序去哪了、load 高但 CPU 闲、僵尸怎么处理
+教材式，四节：**进程是什么 → 信号 → 看进程的工具 → 收口**。全部输出来自 `/tmp/lx06`（Ubuntu 22.04.5 / 内核 6.6.95 / **PID 1 是 dumb-init** / 2 核，逐条真跑）。
+
+- **§1 进程是什么（p4–p9）**：**进程 = 运行中的程序 + 一个 PID + 一个 PPID**——`bash -c` 实测 `我的 pid=1508`、`PPID=1507`，`sleep` 子进程 `1510 PPID 1508`，`--forest` 画出 `1506→1507→1512` 三层；**六种状态只有 R/S/T/Z 能亲手造**（`yes`→R、`sleep`→S、`kill -STOP`→T、父不 `wait`→`Z <defunct>`；**D 造不出**，本机 overlay 写什么都立刻返回，如实标注"不给假图"），全量分布 `21 S / 12 Sl / 7 R`；**fork/exec/wait 三步**——`fe.c` 输出 `父 1544 / 子 1545（ppid 1544）/ exec 后仍是 1545 / wait 到退出码 0`（**exec 换程序不换 PID**），`nobuf.c` 因 fork 前没 `fflush` 把同一行**打了两遍**（缓冲区被复制）；**敲一条命令的四件事**（解析→fork→exec→wait），`bash -c 'exec echo hi; echo 不打印'` 实测后一行没跑（**exec 成功不返回**），`ls /nope` 后 `$?=2` 说明 `$?` 是**父进程 wait 到的退出码**；**nice 是权重不是实时**——`top` 里 nice 0 → `PR 20`、nice 10 → `PR 30`（**PR = 20 + NI**），`renice -n 19` 自己成功但 `ps` 显示 `PRI 19−NI` 方向相反，`nice -n -5` 报 `Permission denied` **退出码仍是 0**；**作业控制**：`jobs` 得 `[1]+ Running`、`disown` 后账本空、`nohup ... &` 之后子进程 `PPID=1`
+- **§2 信号（p10–p16）**：`kill -l` 共 **64 个信号 13 行**；**退出码 = 128 + 信号号**——同一个 `sleep` 实测 TERM→**143**、KILL→**137**、HUP→**129**、INT→**130**、QUIT→**131**；**一处纠偏**：不开 `set -m` 时对后台进程 `kill -INT` **退出码是 0**（非交互 shell 的后台进程默认忽略 INT/QUIT，与 04 讲 trap 页同一个坑），要复现 Ctrl-C 效果必须 `set -m`；**TERM 与 KILL 的差别只有一个：能不能拦**——自己注册 handler 的程序 `kill -TERM` 打出 `[handler] 收到信号 15，先清理再退`，`kill -KILL` 时 handler **一次都没打印**；**终端四键**：Ctrl-C=INT(130)、Ctrl-\=QUIT(131)、Ctrl-Z=TSTP（T 状态，不是杀）、关窗口=HUP(129)，`kill -STOP`/`-CONT` 是"按下/松开"一对，两者实测把 `sleep` 在 T 与 S 之间切换；**标准信号不排队**——连发 10 个 USR1，handler 只跑 **1** 次（`handler 第 1 次` / `一共收到 1 次`），要计数得用 `SIGRTMIN+n`；**僵尸与孤儿**——`z.c`（子 `_exit(7)`、父故意不 `wait`）得 `1266 Z z <defunct>`，**它不占内存只占 PID，`kill -9` 对它无效，只能杀它爹**；父进程先退则子进程被 PID 1 收养（`1592 PPID 1`）；**脚本收尾三件套**：`kill -0` 探活（活着 0、已死 1，但权限不够也返回 1）、`trap ... EXIT`、**整组杀**——`grp.sh` 里 `kill -- -PGID` 把脚本自己一起杀掉（退出码 143、"这一行永远不会打印"真没打印），`setsid` 隔离后 `kill -- -1721` 一次带走 bash + 2 个 sleep
+- **§3 看进程（p17–p21）**：**VSZ 是许愿、RSS 是实际**——`--sort=-rss` 实测 chrome `VSZ 1.4 T / RSS 20 M`，别被 VSZ 吓到；**load average 是排队长度不是百分比**，`uptime` 得 `0.92 / 0.46 / 0.19`、`nproc` 得 2，`/proc/loadavg` 尾部 `2/231` 是**运行中/总任务数**；**load 里含 D 状态**，所以"load 高但 CPU 闲"要去 `wa` 和 D 进程里找；**`/proc/PID` 是内核开的窗口**——`status` 的 `State: S (sleeping)`/`PPid: 1`/`VmRSS: 0 kB`、`cmdline` 用 `\0` 分隔、`cwd` 是软链、`ls -l /proc/self/fd` 得 `0 -> /dev/null`、`1 -> pipe:[9865]`、`2 -> o14.txt`（就是 03 讲那张 fd 表）；**端口找进程**：`ss -tlnp | grep 8099` 得 `users:(("python3",pid=1614,fd=5))`、`lsof -i :8099` 同一答案、杀掉后立即"端口已释放"，**`-p` 要 root 才看得到别人的进程名**；**杀不掉的五种可能**——`sudo sleep` 的进程 `kill -9` 报 `Operation not permitted` 退出码 1（要 `sudo pkill`）、PID 已被复用（`No such process`）、被 systemd 立刻拉起、D 状态、PID 1 与内核线程
+- **§4 收口（p22–p26）**：命令总表 24 条、五个坑（后台忽略 INT、僵尸杀不掉、组杀带上自己、VSZ≠内存、服务被拉起）、四个可自验任务、一页说清"会什么、还不会什么"
+- **实验（全部本机真跑，`/tmp/lx06`）**：① 造 R/S/T/Z 四种状态各 `ps` 一次；② 对同一个 `sleep` 发五种信号记五个退出码；③ 写 fork 不 wait 的小程序造僵尸再杀它爹；④ 用 `ss` 抢回被占的 8099
+- **面试**：`kill -9` 与 `-15` 的区别（**必问**，答"能不能拦、有没有清理机会"）、`kill` 之后退出码 143 怎么来的、僵尸怎么处理（**答"杀它爹"**）、D 状态为什么杀不掉、load 高但 CPU 闲说明什么、`Ctrl-Z` 之后进程去哪了、`nohup` 为什么能活
 
 ### 06 服务、定时与环境（24 页）
 
@@ -182,7 +187,7 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 | 02 文件、inode 与权限 | 29 | ✅ 已完成 |
 | 03 文本处理与管道 | 28 | ✅ 已完成 |
 | 04 Shell 脚本 | 26 | ✅ 已完成 |
-| 05 进程与信号 | 26 | 待做 |
+| 05 进程与信号 | 26 | ✅ |
 | 06 服务、定时与环境 | 24 | 待做 |
 | 07 两个急救入口 | 24 | 待做 |
 | 08 内核视角 | 28 | 待做 |
