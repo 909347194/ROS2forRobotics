@@ -117,11 +117,16 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 - **实验（全部本机真跑，`/tmp/lx06`）**：① 造 R/S/T/Z 四种状态各 `ps` 一次；② 对同一个 `sleep` 发五种信号记五个退出码；③ 写 fork 不 wait 的小程序造僵尸再杀它爹；④ 用 `ss` 抢回被占的 8099
 - **面试**：`kill -9` 与 `-15` 的区别（**必问**，答"能不能拦、有没有清理机会"）、`kill` 之后退出码 143 怎么来的、僵尸怎么处理（**答"杀它爹"**）、D 状态为什么杀不掉、load 高但 CPU 闲说明什么、`Ctrl-Z` 之后进程去哪了、`nohup` 为什么能活
 
-### 06 服务、定时与环境（24 页）
+### 06 服务、定时与环境（24 页）✅
 
-- **讲什么**：systemd 是 1 号进程；`systemctl` 六命令；**`enable` 与 `start` 是两件事**；手写 unit 三节（`Type`/`ExecStart`/`Restart`/`RestartSec`/`User`/`Environment`/`WantedBy`）；**改完必须 `daemon-reload`**；`journalctl -u -f --since`；`cron` 五段式、`@reboot`、**cron 是最小环境**；**环境变量四问**：`export` 做了什么、四种 Shell 各读哪个文件、`.bash_profile` 与 `.bashrc` 谁读、`ssh host "cmd"` 为什么不读 `.bashrc`；**systemd 不读 `.bashrc`** 的三条解法
-- **实验**：① 写 unit 每分钟写一行日志，`enable --now` 后用 `status` 与 `journalctl -u` 确认；② `kill -9` 它，看 `Restart` 拉起与 `RestartSec` 生效；③ 把程序改成依赖一个环境变量，故意不配，复现失败再修
-- **面试**：`enable` 与 `start` 区别（**必问**）、服务起不来怎么查（`status` → `journalctl -u` → 手跑 `ExecStart`）、`.bashrc` 与 `.bash_profile` 区别（**超高频**）、cron 不执行为什么
+教材式，四节：**systemd 与 unit → 定时任务 → 环境变量 → 收口**。本机 **PID 1 是 dumb-init，没有 systemd**，所以每条命令都按"能跑 / 跑不了"如实分开记，跑不了的贴真实报错原文，不给假输出（`/tmp/lx07`）。
+
+- **§1 systemd 与 unit（p4–p10）**：**unit 是 systemd 认的配置文件**，`/lib/systemd/system` 是本机 220 个出厂 unit（其中 212 个 `.service`）、`/etc/systemd/system` 是管理员覆盖层；拿真实 `cron.service` 逐字段读（`EnvironmentFile=-/etc/default/cron`、`ExecStart=/usr/sbin/cron -f -P $EXTRA_OPTS`、`KillMode=process`、`Restart=on-failure`）；`Type` 五种（`simple`/`notify`/`forking`/`oneshot`/`idle`）什么时候选哪个；**`enable` 与 `start` 是两件事**——本机 `systemctl status` 报 `System has not been booted with systemd as init system (PID 1). Can't operate.`，但 `systemctl enable hello.service` **真成功**，输出 `Created symlink /etc/systemd/system/multi-user.target.wants/hello.service → …`、`exit=0`，因为 `enable` 只建软链接、不需要 PID 1；`Restart=`/`RestartSec=` 用 15 行 shell 复现（`[13:07:22]`→`:24`→`:26` 严格 2 秒一次，`:28` 达 `StartLimitBurst` 放弃）；`systemd-analyze verify` 四个反例——无 `ExecStart=` 报 `Service has no ExecStart=… Refusing.` 但 **`exit=0`**、`ExecStart` 路径不存在报 `Command … is not executable` 且 `exit=1`、`EnvironmentFile` 不存在与缺 `WantedBy` **一句不报**；排错三步 `status` → `journalctl -u` → 手跑 `ExecStart`（本机 `journalctl` 报 `No journal files were found.`）
+- **§2 定时任务（p11–p16）**：`cron` 五段式逐字段、`crontab -e` 与 `/etc/cron.d` 的区别；**cron 是最小环境**（`PATH=/usr/bin:/bin HOME=/home/user SHELL=/bin/sh`，`ppid=5133`，`shell=/bin/sh`）；三个坑全踩过——`%` 不转义（`date +%Y%m%d` 变 stdin，`pct_fail.log` 从不生成，改 `\%` 后 `13:05:01` 真触发得 `20261215`）、相对路径、输出丢弃（`/var/mail` 空、无 MTA）；`sudo /usr/sbin/cron` 在容器里手动起得来（`* cron is running`）；`systemd timer` 对 `cron`——真实 `apt-daily.timer`（`OnCalendar=*-*-* 6,18:00`、`RandomizedDelaySec=12h`、`Persistent=true`），`systemd-analyze calendar` 跑五种表达式拿到归一化形式与下次触发（`*:0/15`→`*-*-* *:00/15:00` Next `13:15`）；最后给一张 `cron / timer` 选型对照
+- **§3 环境变量（p17–p20）**：**环境变量是进程启动时带进来的一包字符串，子继承父、反之不行**——`(export LEAK=1; …)` 子 shell 内有、外层 `LEAK=无`；`env -i bash --noprofile --norc` 后只剩 bash 自己补的默认 `PATH`、`HOME=[]`；四种 shell 调用读四个不同文件（独立 `HOME` 造三个标记文件逐个跑：`bash -c` 全无、`bash -i` 得 `MARK_BASHRC`、`bash -l` 优先 `.bash_profile`、删掉后退回 `.profile`）；服务与 cron 的 `PATH` 差十段（`sudo -i` 的 `PATH` 十几段，cron 只有 `/usr/bin:/bin`）；`Environment=` 与 `EnvironmentFile=` 两条正路 + `.env` 那套 shell 语法在 systemd 里不成立（引号会连字符一起进值、`$HOME` 不展开）
+- **§4 收口（p21–p24）**：命令总表、五个坑（`enable` 成功仍不起、改了 unit 不 `reload`、cron 找不到命令、cron "成功"但没输出、服务里 `$VAR` 是空）、四个可自验任务、一页说清"会什么、还不会什么"
+- **实验（全部本机真跑，`/tmp/lx07`）**：① 手写 unit 并 `enable`，用 `ls -l` 看 wants 目录里的软链接（不需要 systemd 也能验证）；② 用 15 行 shell 复现 `Restart=on-failure` + `RestartSec`；③ `systemd-analyze verify` 跑四个反例，记下"报错也可能 `exit=0`"；④ 装一条 cron 表让它在下一分钟真触发，再故意写错 `%` 与分钟位对比；⑤ 用独立 `HOME` 造三个 rc 文件，六种 shell 调用各跑一次
+- **面试**：`enable` 与 `start` 区别（**必问**，答"一个建软链接、一个真起进程，前者不需要 PID 1"）、服务起不来怎么查（`status` → `journalctl -u` → 手跑 `ExecStart`）、`.bashrc` 与 `.bash_profile` 区别（**超高频**）、cron 不执行为什么（`%`、`PATH`、输出丢弃）、`systemd` 与 `cron` 怎么选
 
 ### 07 两个急救入口：连不上 / 盘满了（24 页）
 
@@ -188,7 +193,7 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 | 03 文本处理与管道 | 28 | ✅ 已完成 |
 | 04 Shell 脚本 | 26 | ✅ 已完成 |
 | 05 进程与信号 | 26 | ✅ |
-| 06 服务、定时与环境 | 24 | 待做 |
+| 06 服务、定时与环境 | 24 | ✅ |
 | 07 两个急救入口 | 24 | 待做 |
 | 08 内核视角 | 28 | 待做 |
 | 09 编译链接与动态库 | 24 | 待做 |
