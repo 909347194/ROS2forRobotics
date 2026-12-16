@@ -307,7 +307,7 @@ def p07(prs):
 # ============================================================ 08 §2 变慢 三层账本
 def p08(prs):
     s, y = pg(prs, "§2 变慢", "“变慢”先分账：算得多、等得多、还是换页/等 IO",
-              "四条账各有一个文件可读：/proc/PID/stat、status、vmstat、io")
+              "四条账各有读数：/proc/PID/stat、status、io，加 vmstat 看全局")
     rows = [["账", "看哪里", "怎么判"],
             ["CPU：用户态", "/proc/PID/stat 第 14 列 utime", "utime 高 = 程序自己算得多（死循环/算法重）"],
             ["CPU：内核态", "/proc/PID/stat 第 15 列 stime", "stime 高 = 系统调用/缺页/中断多"],
@@ -508,7 +508,7 @@ def p14(prs):
             ["frame N", "切到第 N 帧", "frame 1 → main crash.c:8"],
             ["info locals", "当前帧局部变量", "p = 0x0, v = 0"],
             ["info args", "当前帧参数", "argc=1, argv=0x7ffd…"],
-            ["p 表达式", "打印任意表达式", "p p->v 会报错"],
+            ["p 表达式", "打印任意表达式", "p p->v → 无法访问 0x0"],
             ["list", "看源码上下文", "周围十行"]]
     table(s, 8.30, y + 0.02, 4.40, [1.05, 1.45, 1.90], rows, size=7.6, row_h=0.38)
     label(s, M, y + 2.02, "读 core 的顺序", "orange")

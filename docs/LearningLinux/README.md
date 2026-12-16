@@ -173,6 +173,18 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 - **实验（全部本机真跑，`06-deck/lab10`）**：① deadlock.c 三线程 pthread_mutex_lock 死锁，wchan 全 futex_wait_queue；② gdb -p + thread apply all bt 定位 t1/t2 与源码行；③ 五个进程的 wchan 对照（sleep/cat/deadlock/flock/python）；④ strace -p 看 futex 原文、strace -c 统计；⑤ slow.c 两循环 time 与 utime/stime 对比；⑥ crash.c 段错误 → core 405504B → gdb bt/frame/info locals；⑦ dmesg 与 ASan 版 crash_asan；⑧ 缺库 127、无权限 126、端口 98、缺环境变量 78 四个原文
 - **面试**：这一讲本身就是答案模板，统一四段式**现象 → 怀疑哪层 → 用什么验证 → 改哪个开关**；“讲一次排查经历”直接套 p24 的四个案例；必答两条：**wchan 说明在等什么、strace -p 证明确实在等 futex；ulimit -c unlimited 之后才有 core 可读**
 
+### 加餐 11 Linux 下的 ROS2 与 C++ 开发常用知识（22 页）✅
+
+不是第 11 讲主线，是 10 讲之后的加餐：把 01–10 讲的 Linux 机制（ld.so、/proc、ulimit、信号、/dev/shm）落到 ROS2 + C++ 日常开发最常用的那 20% 上。证据分两类并逐页标注：**本机当前真跑**（g++ 11.4 / cmake 3.22 / nm / readelf / ldd / df / ulimit / sysctl / ip / taskset / chrt）与**项目构建产物**（`sweeper_ros2/sweeper_cpp_ws` 的 plan_node、libsweeper_core.a、colcon log）。**边界**：本机 root 层重置后 `/opt/ros` 不在、packages.ros.org 超时，ros2 CLI 跑不了——p13–p18 凡 ros2 命令只讲口径与顺序，不贴输出。
+
+- **§1 环境与工作空间（p4–p7）**：`/opt/ros/humble` 的 bin / lib / include / share / setup.bash 各是什么；source 之后多出的四个变量（AMENT_PREFIX_PATH、LD_LIBRARY_PATH、PYTHONPATH、PATH）；**实测** `readelf -d plan_node | grep -c NEEDED` = **13**（librclcpp.so、libnav_msgs__rosidl_typesupport_cpp.so、libstdc++.so.6…），`ldd plan_node` 全是 **not found**（/opt/ros 不在且没 source）——这就是“必须 source”的原文证据；工作空间四目录 src/build/install/log（build 下 libsweeper_core.a、install/…/lib/sweeper_planner_cpp/{plan_node,bench}、log 下 events.log）；package.xml 四依赖 + CMakeLists 五句骨架（find_package → add_executable → ament_target_dependencies → install(TARGETS … DESTINATION lib/${PROJECT_NAME}) → ament_package）
+- **§2 C++ 工程常识（p8–p12）**：**g++ 选项实测**——`warn.cpp` 无选项 exit 0；`-Wall -Wextra -Werror` 报 `error: unused variable 'unused' [-Werror=unused-variable]` + `all warnings being treated as errors`；`-Wconversion` 报 `size_type {aka long unsigned int} to 'int' may change value`；选项表（-std=c++17 / -Wall -Wextra -Wpedantic / -Werror / -g / -O2 / -fsanitize=address）；CMake 三个词 target / include / link（`$<BUILD_INTERFACE>` 与 `$<INSTALL_INTERFACE>`、PUBLIC 传播、sweeper_core 不依赖 rclcpp 所以 bench 与单测可复用）；**nm 实测** `_ZN7sweeper5astarERKNS_7GridMapEddddbb` → `nm -C`/`c++filt` 还原 `sweeper::astar(sweeper::GridMap const&, double, …)`，`grep " T sweeper"` 共 10 个导出；库清单（libsweeper_core.a 静态库 vs plan_node 13 条 NEEDED，bench 不依赖 ROS）；plan_node 里 8 个常用 C++ 点（shared_ptr、move、override、enum class、chrono、lambda 捕获、steady_clock、size_t）
+- **§3 ROS2 运行时（p13–p17）**：rclcpp 启动链 main → init → Node → create_subscription/publisher → spin（executor 在 epoll 等 DDS，对应 10 讲 wchan）；plan_node 三段真实代码结构（declare_parameter 4 个、QoS reliable+transient_local 订阅 /map、steady_clock 计毫秒、发布 coverage_path/info）；**QoS** reliable / depth / transient_local 与 /map 只发一次必须 transient_local、兼容规则；五个环境变量（ROS_DOMAIN_ID 本项目 30、ROS_LOCALHOST_ONLY、RMW_IMPLEMENTATION、FASTRTPS_DEFAULT_PROFILES_FILE、CYCLONEDDS_URI、ROS_LOG_DIR）；**资源实测** `df -h /dev/shm`=225M、`ulimit -n/-l/-s`=20480/8192/8192、`sysctl rmem_max/wmem_max`=212992、`ip -br addr` lo+eth0、`ip link` 有 MULTICAST；话题不通六步（node list → topic list → topic info -v → hz/echo → ss -unlp/ps → 域号/RMW/多播）
+- **§4 排障与坑（p18–p21）**：ros2 工具表（doctor/topic/param/bag/node 各管一段，本机未装只讲口径）+ 日志 ~/.ros/log 与 ROS_LOG_DIR；**/proc 进程视角本机实测**（python http.server：wchan=do_sys_poll、S、fd=6、maps=56 行，对照 ROS2 节点的 librclcpp.so / epoll / 线程）；调度与实时（`nproc`=2、`taskset -pc $$` 亲和性 0,1、`chrt -p 1` SCHED_OTHER 优先级 0、nice 0）；**六个坑**（新终端忘 source、source 顺序反、域号不同、漏 transient_local、/dev/shm 小、CMake 忘 install(TARGETS)）
+- **实验（`06-deck/lab11` 与 sweeper_cpp_ws）**：① warn.cpp 三组 g++ 选项；② nm / nm -C / c++filt 对照；③ readelf -d plan_node 数 NEEDED 与 ldd not found；④ libsweeper_core.a 的 T 符号计数；⑤ df /dev/shm、ulimit、sysctl、ip link；⑥ /proc 看 python http.server；⑦ nproc/taskset/chrt/nice
+- **面试**：为什么每个新终端都要 source（ld.so 的 NEEDED + LD_LIBRARY_PATH）、transient_local 与 VOLATILE 的区别、/dev/shm 与 DDS SHM、ros2 节点与普通 Linux 进程的关系
+
+
 ---
 
 ## 四、覆盖检查
@@ -219,5 +231,6 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 | 08 内核视角 | 28 | ✅ |
 | 09 编译链接与动态库 | 24 | ✅ |
 | 10 排障与面试收口 | 26 | ✅ |
-| **合计** | **261** | |
+| 加餐 11 Linux 下的 ROS2 与 C++ 开发常用知识 | 22 | ✅ |
+| **合计** | **283** | |
 | 附录 A 面试 44 题 | — | ✅ |
