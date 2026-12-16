@@ -161,11 +161,17 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 - **实验（全部本机真跑，`06-deck/lab09`）**：① 四步编译并量产物大小；② 删静态库 App 仍跑 vs 删动态库 App 起不来；③ RUNPATH 被 `LD_LIBRARY_PATH=fake` 覆盖成 999，RPATH 仍是 5；④ soname 与三级软链后 NEEDED 变 `libadd.so.1`；⑤ `$ORIGIN` 在 /tmp 下跑通；⑥ 复现顺序错、hidden、`_Z3addii`、dlopen 四种 undefined；⑦ `LD_PRELOAD` 截 malloc 计数
 - **面试**：从 .c 到可执行有哪几步（**必问**）、静态库与动态库区别、**LD_LIBRARY_PATH 之后找哪（要能背顺序）**、RPATH 与 RUNPATH、undefined symbol 是哪个阶段的错、`ldd` 有什么副作用、ABI 与 API 区别、`$ORIGIN` 干什么
 
-### 10 排障与面试收口（26 页）
+### 10 排障与面试收口（26 页）✅
 
-- **讲什么**：**四入口决策树**（卡住 / 变慢 / 崩溃 / 起不来，各自三步）。卡住：`ps -o stat,wchan` → `strace -p` → `gdb -p` + `thread apply all bt`；变慢：`perf stat` 五个数分"算得多/等得多" → `perf record -g` 火焰图（**看宽度不看高度**）；崩溃：core 三开关（`ulimit -c`、`core_pattern`、`coredumpctl`）→ `bt` → `frame` → `info locals`；起不来：`readelf -d` / 环境变量 / 权限 / 端口占用。**三张一页图**：一次执行的全链路、一个进程的全部资源表、排障决策树。**44 题映射表**（哪题在哪讲）。三个完整案例。**面试四段式**：现象 → 怀疑哪层 → 用什么验证 → 改哪个开关
-- **实验**：① 制造锁等待、磁盘等待、网络等待三个进程，各用 `wchan` 一句话判死因；② 造死锁用 `gdb -p` + `thread apply all bt` 定位；③ 两个循环（一个 cache miss 主导、一个分支预测主导）用 `perf stat` 区分；④ 生成 core 离线出栈
-- **面试**：这一讲本身就是答案模板。"讲一次排查经历"直接套案例
+教材式，四节加收口：**卡住 → 变慢 → 崩溃 → 起不来 → 三张一页图 + 44 题映射 + 面试四段式**。本讲新装 `strace 5.16` 与 `gdb 12.1`（apt 默认源 503，改 aliyun 源后 `curl` 取 .deb、`dpkg -i` 装入），全部输出来自本机真跑（`06-deck/lab10`，Ubuntu 22.04.5 / gcc 11.4.0）。**边界**：本机无 `perf`、无 `valgrind`、无 `coredumpctl`（容器 PID 1 是 dumb-init），`/proc/PID/stack` 即使 sudo 也 Permission denied——这些只讲口径或明写读不到，不编输出。
+
+- **§1 卡住（p4–p7）**：**先分状态**——`ps -eo pid,stat,wchan:24,comm` 得 `3071 Sl futex_wait_queue deadlock`、`4009 S hrtimer_nanosleep sleep`、`4010 S pipe_read cat`、`4019 S fuse_setlk flock`、`332 S do_epoll_wait websocat`；STAT 表 R/S/D/Z/T/I，R 只表示可运行、D 是 IO 不可中断、Z 查父进程 wait；**五类等待对照 wchan**（定时器 / 管道 / 互斥锁 / 文件锁 / epoll）；`/proc/3071/syscall` 得 `202 0x7fa8795d5910 …`（202=futex），三线程 3071/3072/3073 的 wchan 全是 `futex_wait_queue`；**`strace -p 3071`** 挂上只打出一条 `futex(0x7fa8795d5910, FUTEX_WAIT_BITSET|FUTEX_CLOCK_REALTIME, 3072, NULL, …)` 就停住；`strace -c -f ls` 统计 openat 8 次、close 10 次、getdents64 2 次；**`gdb -p 3071 -batch -ex "thread apply all bt"`** 得 Thread 3 t2 卡在 `pthread_mutex_lock`、`at deadlock.c:6`，Thread 2 t1 `at deadlock.c:5`，Thread 1 main `at deadlock.c:7`——t1 先 a 后 b、t2 先 b 后 a，互等成死锁
+- **§2 变慢（p8–p11）**：**四条账**——`/proc/PID/stat` 第 14/15 列 utime/stime（jiffies，USER_HZ=100）、`status` 的 voluntary/nonvoluntary_ctxt_switches、`VmRSS` 与 `vmstat` 的 si/so、`vmstat` 的 wa/bi/bo、`wchan=futex` 看锁竞争；**实测**——`./slow cpu` real 0.391 user 0.387 sys 0.000、`./slow sys`（500 万次 getpid）real 0.387 user 0.120 sys 0.264；采样 `/proc/PID/stat`：cpu `utime=31 stime=0`、sys `utime=6 stime=13`；`status` 得 voluntary 1、nonvoluntary 24，`vmstat` cs=937、us/sy/id=1/1/99，`uptime` load 0.58/0.17/0.05；**perf 口径**（本机没有，只讲表头）：task-clock、context-switches、cpu-migrations、page-faults、cycles/instructions（IPC）、`perf record -g` 火焰图看宽度不看高度
+- **§3 崩溃（p12–p16）**：**信号与退出码**——139=128+11 SIGSEGV、134=SIGABRT、136=SIGFPE、137=SIGKILL（常见 OOM）、SIGKILL 不可捕获不 core；**core 三开关** `ulimit -c`（本机默认 0→unlimited）、`core_pattern`（本机 `core`，写在 cwd）、`coredumpctl`（本机无 systemd 没有）；**实测** `./crash` 打印 `about to deref (nil)` 后 `Segmentation fault (core dumped)`、`$?`=139、`core` 405504 字节；**`gdb ./crash core -batch -ex bt -ex 'frame 1' -ex 'info locals'`** 得 `#0 deref (p=0x0) at crash.c:4`、`#1 main … at crash.c:8`、`p = 0x0`、`v = 0`；`dmesg` 有 `crash[4487]: segfault at 0 ip 00005624d75e3199 … error 4 in crash`；ASan 版 `crash_asan` 报 `AddressSanitizer: SEGV on unknown address 0x000000000000` 并给 deref :4、main :8 两帧；内存类错表（越界、泄漏、重复释放、栈溢出、OOM）
+- **§4 起不来（p17–p20）**：**四类原文**——缺库 `./app_shared: error while loading shared libraries: libadd.so: cannot open shared object file: No such file or directory`（exit 127）；`chmod -x hello` 后 `-bash: ./hello: Permission denied`（exit 126）；端口占用 `bind 失败: [Errno 98] Address already in use`；缺环境变量 `FATAL: ROBOT_IP not set`（exit 78），补 `ROBOT_IP=192.168.1.10` 后 `connect to 192.168.1.10`；**六步清单** echo `$?` → `readelf -d` → `ldd` → `ls -l`/noexec → `ss -ltnp`/`lsof -i` → `env`/`/proc/PID/environ`，补充 `dmesg | tail` 与 `journalctl -u`
+- **§5 收口（p21–p26）**：**三张一页图**——四入口决策树（p3）、`/proc/PID/` 全部资源 12 个文件表（p21：cmdline/environ/status/stat/wchan/syscall/maps/fd/task/io/cgroup/stack）、一次执行全链路五格（p22：fork/execve → ld.so → 找库重定位 → main → 退出，各格对应 126/127/127/139/退出码）；**44 题映射表**（p23：1–5 → 05/08、6–12 → 08、13–19 → 08、20–23 → 07、24–30 → 05/07、31–35 → 09、36–40 → 07、41–44 → 10）；**四个完整案例**（p24：死锁 / 段错误 / 缺库 / 缺配置，按“现象 → 证据 → 结论”）；**面试速答**（p25：卡住、CPU 100%、越跑越慢、段错误、起不来、用过什么工具，配三条加分回答）；预期页
+- **实验（全部本机真跑，`06-deck/lab10`）**：① deadlock.c 三线程 pthread_mutex_lock 死锁，wchan 全 futex_wait_queue；② gdb -p + thread apply all bt 定位 t1/t2 与源码行；③ 五个进程的 wchan 对照（sleep/cat/deadlock/flock/python）；④ strace -p 看 futex 原文、strace -c 统计；⑤ slow.c 两循环 time 与 utime/stime 对比；⑥ crash.c 段错误 → core 405504B → gdb bt/frame/info locals；⑦ dmesg 与 ASan 版 crash_asan；⑧ 缺库 127、无权限 126、端口 98、缺环境变量 78 四个原文
+- **面试**：这一讲本身就是答案模板，统一四段式**现象 → 怀疑哪层 → 用什么验证 → 改哪个开关**；“讲一次排查经历”直接套 p24 的四个案例；必答两条：**wchan 说明在等什么、strace -p 证明确实在等 futex；ulimit -c unlimited 之后才有 core 可读**
 
 ---
 
@@ -212,6 +218,6 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 | 07 两个急救入口 | 24 | ✅ |
 | 08 内核视角 | 28 | ✅ |
 | 09 编译链接与动态库 | 24 | ✅ |
-| 10 排障与面试收口 | 26 | 待做 |
+| 10 排障与面试收口 | 26 | ✅ |
 | **合计** | **261** | |
 | 附录 A 面试 44 题 | — | ✅ |
