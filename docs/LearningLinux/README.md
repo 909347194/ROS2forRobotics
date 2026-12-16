@@ -128,11 +128,16 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 - **实验（全部本机真跑，`/tmp/lx07`）**：① 手写 unit 并 `enable`，用 `ls -l` 看 wants 目录里的软链接（不需要 systemd 也能验证）；② 用 15 行 shell 复现 `Restart=on-failure` + `RestartSec`；③ `systemd-analyze verify` 跑四个反例，记下"报错也可能 `exit=0`"；④ 装一条 cron 表让它在下一分钟真触发，再故意写错 `%` 与分钟位对比；⑤ 用独立 `HOME` 造三个 rc 文件，六种 shell 调用各跑一次
 - **面试**：`enable` 与 `start` 区别（**必问**，答"一个建软链接、一个真起进程，前者不需要 PID 1"）、服务起不来怎么查（`status` → `journalctl -u` → 手跑 `ExecStart`）、`.bashrc` 与 `.bash_profile` 区别（**超高频**）、cron 不执行为什么（`%`、`PATH`、输出丢弃）、`systemd` 与 `cron` 怎么选
 
-### 07 两个急救入口：连不上 / 盘满了（24 页）
+### 07 两个急救入口：连不上 / 盘满了（24 页）✅
 
-- **讲什么**：**网络四步**：`ping`（ICMP 通不通）→ `nc -zv`（端口开不开）→ `curl -v`（应用层说了什么）→ `tcpdump`（线上到底有没有包）；`ip addr`/`ip route`；`ss -tulpn` 逐列、`lsof -i:8080`；**`0.0.0.0:80` 与 `127.0.0.1:80` 的区别**（"外面连不上"第一名原因）；DNS（`/etc/hosts` 优先于 DNS）、`dig`；`ufw` 三条；`TIME_WAIT`；**Nagle + 延迟 ACK 的 40 ms**；UDP 组播发现失败、超 MTU 分片、`/proc/net/udp` 的 `drops`；**磁盘**：`df -h` 与 `du -sh` 为什么对不上、**`df -i` 看 inode 耗尽**、**`lsof | grep deleted` 看被删但被占住的文件**、`write` 只进 page cache、`fsync` 的代价、`dd` 加 `oflag=direct` 才准；`fstab` 写错开不了机（`nofail`）；**周期性卡顿看 cgroup**：`cpu.max` 用完被压到窗口结束、`cpu.stat` 的 `nr_throttled` 是证据
-- **实验**：① 服务只听 `127.0.0.1`，从另一网卡访问失败，改 `0.0.0.0` 就好；② `ss -tulpn` 找占着 8080 的进程并 kill；③ `tcpdump` 抓一次 `curl`，看到握手与明文；④ 造 10 万小文件吃满 inode；⑤ `rm` 大文件但保持进程持有 fd，证明 `df` 不降；⑥ 写 200 MB 量 `write` 与 `fsync` 的差距
-- **面试**：服务连不上怎么排（**按四步答**）、`0.0.0.0` 与 `127.0.0.1`、**磁盘满了两层答案**（inode + deleted）、`TIME_WAIT`、40 ms 从哪来
+教材式，四节：**连不上先定位断在哪一层 → 端口与连接 → 磁盘空间 → 收口**。全部输出来自本机真跑（`/tmp/lx08`，Ubuntu 22.04.5 / 内核 6.6.95 / 2 核）；本机没有 dig、tcpdump，对应位置如实标注，不给假输出。
+
+- **§1 连不上定位（p4–p9）**：四关模型（链路路由 → 监听端口 → 绑定地址 → 应用层）；ping 实测三组——127.0.0.1 0.034ms 通、网关 169.254.112.1 100% 丢包、DNS 100.96.0.2 2.244ms 通，讲清 ping 不通的三种原因（ICMP 过滤 / 远端禁 ping / 路由不可达）；`ip addr`/`ip route` 逐列，本机三张网卡（lo、eth0 9.136.105.228 MTU 1500、eth1 169.254.112.195 MTU 1420）与默认路由；nc 三组——succeeded / Connection refused / 从 eth0 地址访问 refused；绑定地址三种（127.0.0.1 / 0.0.0.0 / 指定 IP）与本机 ss 对照（`*:10901`/`*:10900` 绑全网，其余监听 lo）；DNS 与 hosts：hosts 优先，`getent hosts` 实测 accounts.feishu.cn → 127.0.0.2
+- **§2 端口与连接（p10–p13）**：ss 逐列（Netid/State/Recv-Q/Send-Q/Local/Peer/Process），本机 20 LISTEN / 17 ESTAB / 20 TIME-WAIT；端口↔进程：`ss -tulpn`、`lsof -i:8091` → python-server pid=635；TIME-WAIT 是主动方正常收尾，2MSL 自动清，短连接高并发才考虑调；UDP 看 `/proc/net/udp` 与 drops，组播/广播条件本机不具备，如实标注
+- **§3 磁盘空间（p14–p19）**：块满 vs inode 满（`df -h` / `df -i`）；df 逐列本机基线（overlay 9.8G 52M 1%、inode 655360 已用 2034）；du 与 df 口径差异五种原因（已删被占 / 硬链接 / 目录块 / 稀疏文件 / 保留块）；deleted 实测——hold.py 持 20971520 字节，rm 后 lsof 标 `(deleted)`、目录项已无；write 与 fsync：dd 普通 write 263ms、conv=fdatasync 393ms；inode 耗尽症状与查法（本机不具备造满条件，不编造输出）
+- **§4 收口（p20–p24）**：命令总表、五个坑、四个可自验任务、面试速答、一页预期
+- **实验（本机真跑，`/tmp/lx08`）**：① 服务绑 lo 从 eth0 访问看 refused，改 0.0.0.0 再验；② ss 找端口、lsof 对回 PID；③ 复现 deleted 占用，停持有进程看 df 回落；④ df -h 与 df -i 各看一遍工作盘
+- **面试**：服务外部连不上怎么查（ping → nc → ss 绑定 → 日志）、0.0.0.0 与 127.0.0.1 区别、盘满两层答案（inode + deleted）、refused 与 timeout 区别、TIME_WAIT 要不要清
 
 ### 08 内核视角：进程、fd 与内存（28 页）
 
@@ -194,7 +199,7 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 | 04 Shell 脚本 | 26 | ✅ 已完成 |
 | 05 进程与信号 | 26 | ✅ |
 | 06 服务、定时与环境 | 24 | ✅ |
-| 07 两个急救入口 | 24 | 待做 |
+| 07 两个急救入口 | 24 | ✅ |
 | 08 内核视角 | 28 | 待做 |
 | 09 编译链接与动态库 | 24 | 待做 |
 | 10 排障与面试收口 | 26 | 待做 |
