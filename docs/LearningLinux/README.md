@@ -139,11 +139,16 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 - **实验（本机真跑，`/tmp/lx08`）**：① 服务绑 lo 从 eth0 访问看 refused，改 0.0.0.0 再验；② ss 找端口、lsof 对回 PID；③ 复现 deleted 占用，停持有进程看 df 回落；④ df -h 与 df -i 各看一遍工作盘
 - **面试**：服务外部连不上怎么查（ping → nc → ss 绑定 → 日志）、0.0.0.0 与 127.0.0.1 区别、盘满两层答案（inode + deleted）、refused 与 timeout 区别、TIME_WAIT 要不要清
 
-### 08 内核视角：进程、fd 与内存（28 页）
+### 08 内核视角：进程、fd 与内存（28 页）✅
 
-- **讲什么**：`fork` 三种返回值；**写时复制**（共享页、谁写谁复制）；`exec` 替换地址空间（**`fork` + `exec` 才等于启动程序**）；`wait` 回收、僵尸与孤儿；**一次 `ls` 的完整生命周期**；`fd` 三级结构（fd 表 → 打开文件描述 → inode）、**`fork` 后父子共享偏移**、`dup2`；`ulimit -n` 与 `EMFILE`；阻塞/非阻塞/`EAGAIN`；`select` 的 1024 天花板 → `epoll` 三 syscall；**LT 与 ET**（ET 必须非阻塞且读到 `EAGAIN`，否则假死）；`EINTR`；虚拟地址布局（对 `/proc/<pid>/maps` 逐行）；**缺页 minor/major**（微秒 vs 毫秒）；`malloc` 两条路（**小块 `brk`、大块 `mmap`，阈值 128 KB**）、线程栈 8 MB；`/dev/shm` 与 `mlockall`；**OOM 按 `oom_score` 挑人**、退出码 137；VSS/RSS/PSS/USS
-- **实验**：① 三级 `fork` 链 + `pstree -p` 对照，故意不 `wait` 造僵尸；② `malloc` 1 KB 与 1 MB 各 1000 次，`pmap -x` 看 brk 与 mmap 段变化；③ `mmap` 1 GB 不写证明 RSS 不涨，再逐页写量 fault；④ 阻塞 server 被第二个客户端卡死 → 改 `epoll` LT → 改 ET 少读一次看假死
-- **面试**：`fork` 返回值、COW 省了什么、`fork` 与 `exec` 各做什么（**必问**）、`epoll` 比 `select` 快在哪（**三点都要说**）、LT 与 ET、虚拟内存解决什么、RSS 与 VSZ、`malloc` 何时 `mmap`、缺页代价、OOM 怎么挑人
+教材式，四节：**进程生命周期 → fd 与 IO 多路复用 → 虚拟内存 → 收口**。全部输出来自本机编译真跑的 C 程序（`/tmp/lx09`，Ubuntu 22.04.5 / 内核 6.6.95 / 2 核 / 3.9G 内存 / cgroup 4G）；本机没有 gdb / strace / ltrace，内核状态全部用 `/proc`、`pmap` 与自编 C 程序取证，测不出的如实标注。
+
+- **§1 进程生命周期（p4–p10）**：进程 = 运行中的程序 + PID + 地址空间 + fd 表，本机 PID 1 是 dumb-init；**fork 一次调用三种返回值**（`t_fork` 实测 `child pid=2471 ppid=2470`、`parent pid=2470 child=2471 status=768 exit=3`——**768 = 3 左移 8 位**，`WEXITSTATUS` 取回 3）；**写时复制**：fork 瞬间只复制页表、页标只读，一方写入才按页复制，未改页父子长期共享（代码段与常量从不复制），共享的是"未写的页"而不是变量；**exec 换地址空间不换 PID**：`execlp` 成功不返回，后面那行 `perror` 是留给失败分支的；`fork + exec` 两步才等于启动程序（exec 会毁掉自己的地址空间，没法在自己身上换程序）；**wait 回收与僵尸**：`t_zombie` 实测子进程 `2503 2502 Z [t_zombie] <defunct>`，僵尸只占 PCB 条目、不占用户内存、杀不掉只能回收它的父进程；孤儿被 PID 1 收养；**一次 ls 的五步时间线**（解析 → fork → execve → 运行 → wait）
+- **§2 fd 与 IO 多路复用（p11–p18）**：**fd 三级结构**（fd 表私有 → 打开文件描述可共享 → inode 文件本体），偏移存在中间那层；**fork 后父子共享偏移**（`t_fd` 实测文件内容顺序 `000000` → `child` → `parent`，互不覆盖），要并发写不打架得靠 `O_APPEND` 或加锁；**dup / dup2** 复制 fd 表项，`2>&1` 的本质是把 fd 2 改成指向 fd 1 所指的打开文件描述；**`ulimit -n` 20480 与 EMFILE**（进程级 fd 满 vs 系统级 ENFILE）；**阻塞 vs 非阻塞**（`EAGAIN` 不是错误，是"稍后再试"）；**五种 IO 模型与 select 的 1024 天花板**（`fd_set` 位图限制 + 每次全量拷贝扫描）；**epoll 三 syscall**（`t_epoll2` 单进程 pipe 自验得 `epoll_wait 返回 1, 读到: abc`），内部红黑树管监听、就绪链表给结果；**LT 与 ET**（ET 必须非阻塞且一次读到 `EAGAIN`，否则数据滞留像卡住）；**EINTR** 是信号打断不是错误
+- **§3 虚拟内存（p19–p25）**：地址空间从低到高——代码段 r-x、数据段 rw-、堆 `[anon]`（brk 向上）、映射区（向下扩）、栈 `[stack]`（向下长）；**maps 逐行读**权限位（`r--p`/`r-xp`/`rw-p`）与来源，`p` 私有 `s` 共享；**四个内存口径** VSS 预留 / RSS 驻留 / PSS 分摊 / USS 私有——报占用先讲 RSS/PSS，只报 VSS 容易把预留当泄漏；**malloc 两条路**：1KB 走 brk heap（`132K` anon 段）、1MB 走 mmap 独立映射（`1040K` anon 段），glibc 阈值默认 128KB（`M_MMAP_THRESHOLD`，是 glibc 行为不是内核强制）；**缺页才落物理页**：`t_mmap` 预留 1G 不写 VSS 1,051,368KB 而 RSS 只有 124KB，逐页写满后 RSS 1,048,700KB、Dirty 1,048,696KB，预留 512M 不写 RSS 仍是 124KB；**栈向低地址长、上限 8MB**（`ulimit -s` 8192、`Max stack size 8388608`），线程各有独立栈；**OOM**：`t_oom` 吃到 cgroup 4G 上限被 `Killed`、退出码 **137 = 128+9**，内核按 `oom_score` 在组内挑进程回收；**缺页 minor / major** 口径（微秒 vs 毫秒），overlay 环境 major 难单独复现，如实标注不编造数值
+- **§4 收口（p26–p28）**：概念与命令总表（生命周期 / fd / 内存三块 8 行）；**面试速答七题**（fork 后父子共享什么、COW、exec、epoll 比 select 好在哪、LT 与 ET、VSS 与 RSS、内存不够发生什么）+ 三条加分回答；一页写清"会什么、还不会什么"与五项动手任务
+- **实验（全部本机真跑，`/tmp/lx09`）**：① `t_fork` 看三种返回值与 `status=768`；② `t_zombie` 造僵尸再 `ps -o stat` 看 `Z <defunct>`；③ `t_fd` 验证 fork 后偏移共享；④ `t_epoll2` 用 pipe 自验 epoll 三调用；⑤ `t_maps` / `t_mmap` 对照 brk 与 mmap、预留与写满的 VSS/RSS；⑥ `t_oom` 触发 OOM 记录退出码 137；⑦ `t_thread` 看线程栈段
+- **面试**：fork 返回值与父子共享（**必问**）、COW 省了什么、exec 做了什么、epoll 比 select 快在哪（**三点都要说：红黑树 + 就绪链表 + 不全量拷贝扫描**）、LT 与 ET、VSS/RSS/PSS/USS、brk 与 mmap、缺页 minor/major、OOM 怎么挑人、孤儿与僵尸
 
 ### 09 编译链接与动态库（24 页）
 
@@ -200,7 +205,7 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 | 05 进程与信号 | 26 | ✅ |
 | 06 服务、定时与环境 | 24 | ✅ |
 | 07 两个急救入口 | 24 | ✅ |
-| 08 内核视角 | 28 | 待做 |
+| 08 内核视角 | 28 | ✅ |
 | 09 编译链接与动态库 | 24 | 待做 |
 | 10 排障与面试收口 | 26 | 待做 |
 | **合计** | **261** | |
