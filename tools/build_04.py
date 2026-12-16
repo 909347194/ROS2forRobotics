@@ -213,30 +213,64 @@ text(s, 0.62, 5.85, 12.08, 0.45,
 
 # ============ 13 数组退化 ============
 s = blank(prs); rect(s, 0, 0, W, H, fill=C["white"])
-head(s, "PART 02 · 指针", "数组退化：数组名其实是地址")
-text(s, 0.62, 1.85, 5.90, 0.23, "传函数后长度信息丢失", size=13.5, color=C["blue"], bold=True)
-code_block(s, 0.62, 2.19, 5.90, 2.35,
+head(s, "PART 02 · 指针", "数组退化：传进函数的那一下，5 个格子变成 1 个指针")
+
+# 上半：把「退化」画成看得见的过程——5 个连续格子 → 1 个指针盒子
+text(s, 0.62, 1.80, 12.08, 0.28,
+     "同一份数据 a[5]，在 main 里和传进 f() 之后，编译器看到的东西完全不同：",
+     size=12.5, color=C["ink"])
+
+# —— 左侧：main 里，5 个连排格子 ——
+text(s, 0.62, 2.18, 5.90, 0.26, "在 main 里：数组是 5 个连排的格子", size=12.5, color=C["blue"], bold=True)
+gx, gy, gw, gh = 0.62, 2.55, 1.06, 0.72
+for i, v in enumerate(["1", "2", "3", "4", "5"]):
+    xx = gx + i * (gw + 0.08)
+    rect(s, xx, gy, gw, gh, fill=C["card_bg"], line=C["blue"], line_w=1.25)
+    text(s, xx, gy, gw, gh, v, size=17, color=C["navy"], bold=True,
+         align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+text(s, 0.62, 3.38, 5.90, 0.30,
+     "sizeof(a) = 5 × 4 = 20 字节  ——  个数写在类型里，数得出来",
+     size=12, color=C["ink"], bold=True)
+
+# —— 右侧：函数里，只剩 1 个指针 ——
+text(s, 6.81, 2.18, 5.90, 0.26, "传进 f(int a[]) 后：只剩 1 个盒子，装着首格地址", size=12.5, color=C["blue"], bold=True)
+rect(s, 6.81, 2.55, 1.30, 0.72, fill=C["card_bg"], line=C["amber2"], line_w=1.25)
+text(s, 6.81, 2.55, 1.30, 0.72, "a", size=17, color=C["note_ink"], bold=True,
+     align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+text(s, 8.28, 2.55, 4.43, 0.72,
+     "a 里装的是第 1 个格子的门牌号 &a[0]，不是这 5 个数本身。",
+     size=11.5, color=C["ink"], line_spacing=1.3, anchor=MSO_ANCHOR.MIDDLE)
+text(s, 6.81, 3.38, 5.90, 0.30,
+     "sizeof(a) = 8 字节  ——  量的是盒子本身，20 不见了",
+     size=12, color=C["note_ink"], bold=True)
+
+text(s, 6.44, 2.62, 0.34, 0.5, "→", size=20, color=C["blue"], bold=True,
+     align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+
+callout(s, 0.62, 3.82, 12.08, 0.62,
+        [("「退化」说的就是这一下：", {"color": C["note_ink"], "bold": True}),
+         ("数组交给函数时，把「我一共 5 个」这个信息丢在了门外，只留下一个指向开头的指针。", {})],
+        tone="amber", size=12.5)
+
+# 下半：用 sizeof 实测数字说话 + 编译器为什么不拦越界
+text(s, 0.62, 4.64, 5.90, 0.26, "亲眼看看 sizeof 怎么说", size=12.5, color=C["blue"], bold=True)
+code_block(s, 0.62, 4.98, 5.90, 1.55,
 '''int a[5] = {1,2,3,4,5};
-// 在函数里 sizeof(a) 不再是 20
-void f(int a[]) {        // 等价于 int* a
-  // sizeof(a) == 8，不是 20
+printf("%zu", sizeof(a));   // 20
+void f(int a[]) {           // 就是 int* a
+  printf("%zu", sizeof(a)); // 8
 }
-f(a);   // 传进去的是首元素地址''', size=10.5, highlight={2,4})
-text(s, 6.81, 1.85, 5.90, 0.23, "怎么保住长度", size=13.5, color=C["blue"], bold=True)
-code_block(s, 6.81, 2.19, 5.90, 1.75,
-'''// 1) 额外传长度
-void f(int* a, size_t n);
-// 2) C++ 更推荐 std::array / vector
-void g(const std::vector<int>& v);''', size=10.5)
-callout(s, 6.81, 4.10, 5.90, 1.05,
-        [("这就是机器人里", {}), ("为什么几乎都用 vector", {"color": C["blue"], "bold": True}),
-         ("——数组一退化，长度就没了，越界风险全靠人盯。", {})], tone="blue", size=12)
-text(s, 0.62, 4.72, 5.90, 1.0,
-     "A05 会专门讲 vector 的 size/capacity 与迭代器；这里先把「数组名=地址」这件事认清。",
-     size=12, color=C["gray"])
-text(s, 0.62, 5.85, 12.08, 0.42,
-     "退化只发生在传参和大多数表达式里；用 std::array 或引用形参 int (&a)[5] 可以留住类型信息。",
-     size=11.5, color=C["gray"])
+f(a);''', size=10, highlight={4})
+
+text(s, 6.81, 4.64, 5.90, 0.26, "丢个数会怎样：编译器不再替你数", size=12.5, color=C["blue"], bold=True)
+code_block(s, 6.81, 4.98, 5.90, 1.55,
+'''void f(int a[]) {
+  a[4];    // 合法：确实是 5 个元素
+  a[100];  // 越界，但编译器照样放行
+}''', size=10, highlight={3})
+text(s, 0.62, 6.62, 12.08, 0.62,
+     "因为 f 只拿到门牌号、不知道边界在哪，越界这种错它查不出来——运行时踩了别人的内存才会炸。所以 C++ 更爱用 vector：把个数和数组绑在一起带走，见 A05。",
+     size=12, color=C["gray"], line_spacing=1.35)
 
 # ============ 14 PART 03 章节页 ============
 part_page(prs, "03", "引用",
