@@ -150,11 +150,16 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 - **实验（全部本机真跑，`/tmp/lx09`）**：① `t_fork` 看三种返回值与 `status=768`；② `t_zombie` 造僵尸再 `ps -o stat` 看 `Z <defunct>`；③ `t_fd` 验证 fork 后偏移共享；④ `t_epoll2` 用 pipe 自验 epoll 三调用；⑤ `t_maps` / `t_mmap` 对照 brk 与 mmap、预留与写满的 VSS/RSS；⑥ `t_oom` 触发 OOM 记录退出码 137；⑦ `t_thread` 看线程栈段
 - **面试**：fork 返回值与父子共享（**必问**）、COW 省了什么、exec 做了什么、epoll 比 select 快在哪（**三点都要说：红黑树 + 就绪链表 + 不全量拷贝扫描**）、LT 与 ET、VSS/RSS/PSS/USS、brk 与 mmap、缺页 minor/major、OOM 怎么挑人、孤儿与僵尸
 
-### 09 编译链接与动态库（24 页）
+### 09 编译链接与动态库（24 页）✅
 
-- **讲什么**：四步（预处理/编译/汇编/链接）；`.o` → `.a`（代码抄进可执行文件）vs `.so`（只留 `NEEDED`）；**`ld.so` 搜索顺序**：`DT_RPATH`（无 `RUNPATH` 时）→ `LD_LIBRARY_PATH` → `DT_RUNPATH` → `/etc/ld.so.cache` → `/lib`、`/usr/lib`；**`RPATH` 与 `RUNPATH` 优先级不同**（CMake 时代第一大坑）；`ldd` 其实是"运行程序"→ 改用 `readelf -d`/`objdump -p`；**`undefined symbol` 六成因**（`-fvisibility=hidden`、名字改编、静态库顺序、`dlopen` 的 `RTLD_LOCAL`、内联命名空间、ABI 断链）；`nm -D` 与 `LD_DEBUG=libs,symbols`；`GLIBCXX_3.4.x not found` 的本质与三个解法；`LD_PRELOAD` + `dlsym(RTLD_NEXT)`；`$ORIGIN`
-- **实验**：① 造一个 `undefined symbol`，用 `nm -D` → `readelf -d` → `LD_DEBUG` 三步定位；② `LD_PRELOAD` 劫持 `malloc` 统计分配次数；③ 用 `$ORIGIN` 让程序在任意目录都能跑
-- **面试**：静态库与动态库取舍、**`LD_LIBRARY_PATH` 之后找哪（要能背顺序）**、`undefined symbol` 是哪个阶段的错、ABI 与 API 区别、`$ORIGIN` 干什么
+教材式，四节：**编译链接四步 → 运行时加载 → 故障定位 → 收口**。全部输出来自本机真跑（`06-deck/lab09`，Ubuntu 22.04.5 / gcc 11.4.0 / GNU ld 2.38 / libstdc++ 6.0.30）；本机造不出旧版 `GLIBCXX_3.4.30 not found`，该口径只讲成因、不给假输出。
+
+- **§1 编译链接（p4–p8）**：**四步与产物**——`-E` hello.i 62004 字节、`-S` hello.s 786 字节、`-c` hello.o 1552 字节、链接后 hello 15960 字节；**ELF 结构**：`file` 认 ELF 64-bit PIE、`readelf -h` 看 Type（REL 可重定位 .o / EXEC / DYN PIE 或 .so）与 Entry 0x1060，段表 `.text/.rodata/.data/.bss/.dynsym/.plt/.got`；**符号表**：`nm hello` 得 `T main` 与 `U printf@GLIBC_2.2.5`，U 是留给链接期或 ld.so 填的占位；**静态库 .a**：`ar rcs libadd.a add.o`，`gcc main.c -L. -ladd` 后 **删掉 libadd.a 照样跑**（`add(2,3) = 5`、exit 0）——用到的 .o 被抄进可执行文件（16016 字节）；**动态库 .so**：`-shared -fPIC` 后 `readelf -d` 只有 NEEDED `[libadd.so]`，直接跑报 `error while loading shared libraries: libadd.so: cannot open shared object file`（exit 127），`LD_LIBRARY_PATH=.` 才成功（15992 字节）
+- **§2 运行时加载（p9–p14）**：**两个 ld**——`readelf -l hello` 的 interpreter 是 `/lib64/ld-linux-x86-64.so.2`，ld 负责构建期合并 .o，ld.so 负责运行期找库（本机 ld 2.38）；**五级搜索顺序** RPATH → LD_LIBRARY_PATH → RUNPATH → ld.so.cache（`ldconfig -p` 944 条）→ `/lib`、`/usr/lib`；**RPATH 与 RUNPATH 实测对照**：默认 new dtags 生成 RUNPATH，`LD_LIBRARY_PATH=fake ./app_runpath` 输出 **999**（被覆盖）；加 `--disable-new-dtags` 生成 RPATH，同命令输出 **5**（覆盖不了）——这是 CMake 时代第一大坑；**soname 与三级软链**：`-Wl,-soname,libadd.so.1` 后 NEEDED 变成 `libadd.so.1`，无 soname 的库 NEEDED 记的是文件名；`libadd.so → libadd.so.1 → libadd.so.1.0.0`；**$ORIGIN**：`-Wl,-rpath,'$ORIGIN'` 后在 `/tmp` 下跑照样输出 5（绝对路径换目录就挂）；**ldd 的真相**：`head /usr/bin/ldd` 是 bash 脚本、靠 `LD_TRACE_LOADED_OBJECTS=1` 把程序执行一遍，查依赖应优先 `readelf -d` / `objdump -p`
+- **§3 故障定位（p15–p20）**：**三种报错三阶段**——链接期 `undefined reference to 'add'`（ld 报、exit 1）；加载期 `error while loading shared libraries`（ld.so 报、exit 127）；解析期 `symbol lookup error: ./libbad.so: undefined symbol: missing_fn`（ld.so 报、exit 127）；**dlopen 场景**：libbad.so 竟然编译成功（共享库允许留 U），RTLD_NOW 时 dlopen 返回 NULL 并给 `undefined symbol: missing_fn`，RTLD_LAZY 时调用那一刻进程退出 127；**undefined symbol 六成因**：静态库顺序（`gcc -L. -ladd main.o` 报错、`main.o -ladd` 成功）、`-fvisibility=hidden`（nm -D 里 `T add` 计数 0）、缺 `extern "C"`（C++ 符号 `_Z3addii`）、dlopen 依赖缺失、RTLD_LOCAL 不可见、ABI 断链（GLIBCXX 版本 / inline namespace）；**名字改编与 ABI**：`nm add_cpp.o` 得 `_Z3addii`、`c++filt` 还原 `add(int, int)`，`sizeof(S)=8`、`sizeof(vector<int>)=24`、`sizeof(string)=32`，本机 libstdc++ 最高 `GLIBCXX_3.4.30`；**三件套**：`readelf -d` 看 NEEDED/RUNPATH → `nm -D` 看导出符号 → `LD_DEBUG=libs,symbols` 看 `find library=libadd.so`、`trying file=…`、`symbol=add; lookup in file=./libadd.so`；**LD_PRELOAD 劫持**：libhook.so 里 `dlsym(RTLD_NEXT, "malloc")`，`LD_PRELOAD=./libhook.so ./mem` 输出 `[hook] malloc 被调用 4 次`（程序显式 3 次 + libc 内部 1 次）
+- **§4 收口（p21–p24）**：概念与命令总表（构建期 / 加载期 / 定位三块 10 行）；**五个坑**（-l 写在 .o 前、以为 RUNPATH 写死、软链没建全、C++ 头没写 extern "C"、生产靠 LD_LIBRARY_PATH）；**面试速答七题**（四步、.a 与 .so、LD_LIBRARY_PATH 之后找哪、RPATH 与 RUNPATH、undefined symbol 出在哪一步、同名库加载错版本怎么查、ABI 与 API）+ 三条加分回答；预期页
+- **实验（全部本机真跑，`06-deck/lab09`）**：① 四步编译并量产物大小；② 删静态库 App 仍跑 vs 删动态库 App 起不来；③ RUNPATH 被 `LD_LIBRARY_PATH=fake` 覆盖成 999，RPATH 仍是 5；④ soname 与三级软链后 NEEDED 变 `libadd.so.1`；⑤ `$ORIGIN` 在 /tmp 下跑通；⑥ 复现顺序错、hidden、`_Z3addii`、dlopen 四种 undefined；⑦ `LD_PRELOAD` 截 malloc 计数
+- **面试**：从 .c 到可执行有哪几步（**必问**）、静态库与动态库区别、**LD_LIBRARY_PATH 之后找哪（要能背顺序）**、RPATH 与 RUNPATH、undefined symbol 是哪个阶段的错、`ldd` 有什么副作用、ABI 与 API 区别、`$ORIGIN` 干什么
 
 ### 10 排障与面试收口（26 页）
 
@@ -206,7 +211,7 @@ Linux 的知识点能拆出 200 个，但真正决定你干活快慢和面试成
 | 06 服务、定时与环境 | 24 | ✅ |
 | 07 两个急救入口 | 24 | ✅ |
 | 08 内核视角 | 28 | ✅ |
-| 09 编译链接与动态库 | 24 | 待做 |
+| 09 编译链接与动态库 | 24 | ✅ |
 | 10 排障与面试收口 | 26 | 待做 |
 | **合计** | **261** | |
 | 附录 A 面试 44 题 | — | ✅ |
