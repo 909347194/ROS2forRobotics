@@ -114,7 +114,8 @@ CMake 分两段：**A05** 讲四个常用命令，此后所有练习都用 CMake
 | 核心内容 | 为什么需要构建系统；三行骨架（`cmake_minimum_required` / `project` / `add_executable`）；**四个命令**：`add_executable`、`add_library`、`target_include_directories`、`target_link_libraries`；`PRIVATE` / `PUBLIC`；out-of-source 构建（`build/`）；`cmake -S . -B build && cmake --build build`；VSCode 接 CMake Tools |
 | 代码演示 | 激光代码拆成 `laser.h` + `laser.cpp` + `main.cpp`，手写 CMakeLists 编通，再改成 `add_library` + `add_executable` 链接 |
 | 重点 | CMake 不是文件列表，是 target 之间的关系 |
-| 页数 | 30（容器 18 + CMake 12） |
+| 页数 | 37（容器 22 + CMake 15） |
+| 实测证据 | 代码在 `tools/05_lab/` 真实编译运行（g++ 11.4 / cmake 3.22 / -O2）：array/string/vector/grid/laser 六个小程序输出；ASan 抓扩容后 heap-use-after-free；PUBLIC→PRIVATE 编译报错；reserve benchmark 200 万点 ×5 轮，本机 297.15 vs 212.39 ms（1.40x，倍数随机器变化） |
 | 坑 | `target_include_directories` 没写 `PUBLIC` 导致下游找不到头文件；就地 `cmake .` 污染源码目录 |
 | 后续约定 | 从本讲起所有练习一律用 CMake 组织，后面 18 讲不再出现裸 `g++ a.cpp b.cpp`（除 A01/A03 回顾） |
 
