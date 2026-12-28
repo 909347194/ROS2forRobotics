@@ -1,7 +1,7 @@
 # 05 讲实测证据（本机复现）
 
 环境：Ubuntu 22.04.5 / g++ 11.4.0 / GNU ld 2.38 / cmake 3.22.1；除标注外编译选项 `-O2`。
-PPT 中引用的输出、告警、异常信息、ASan 报告均取自下列实跑；benchmark 倍数随机器变化，
+完整原始输出见 OBSERVED.txt（由 run_all.sh 生成）。PPT 中引用的输出、告警、异常信息、ASan 报告均取自下列实跑；benchmark 倍数随机器变化，
 页面已注明「本机实测、倍数随环境变化」。
 
 ## 1. 单文件小程序（在本目录执行）
@@ -31,8 +31,8 @@ g++ -std=c++17 -Wall -Wextra -O2  laser_demo.cpp  -o laser_demo && ./laser_demo
 ### vector_demo 关键输出
 - capacity 轨迹：`1→1, 2→2, 3→4, 5→8, 9→16, 17→32`
 - reserve benchmark（Point 32 字节，200 万点 ×5 轮合计）：
-  - A 不 reserve：297.15 ms；B reserve(2000000)：212.39 ms；倍数 1.40x
-- 扩容前 `p=0x…ec0, *p=1, capacity=1`；扩容后 `&w[0]=0x…f00`，`*p=垃圾`
+  - A 不 reserve：307.16 ms；B reserve(2000000)：146.59 ms；倍数 2.10x（本机单次测量，随机器变化）
+- 扩容前 `&w[0]=0x…ec0, capacity=1`；扩容后 `&w[0]=0x…f00`，旧指针 `p=0x…ec0` 已悬垂
 - `clear()` 后 `size=0 capacity=1`；`shrink_to_fit()` 后 `capacity=0`
 
 ### grid_demo 关键输出
