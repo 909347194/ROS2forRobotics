@@ -1,0 +1,3 @@
+track gain x0.3: max|e_y| after 2s=0.666m, rms=0.190m, final=-0.0354m
+track gain x1.0: max|e_y| after 2s=0.279m, rms=0.081m, final=-0.1050m
+track gain x2.5: max|e_y| after 2s=0.262m, rms=0.045m, final=-0.0813m

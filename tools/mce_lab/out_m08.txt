@@ -1,0 +1,5 @@
+delay=0 ms: max|e| after 1s=0.03 m, rms=0.007 m, peak|δ|=0.50 rad
+delay=100 ms: max|e| after 1s=0.04 m, rms=0.007 m, peak|δ|=0.50 rad
+delay=200 ms: max|e| after 1s=0.52 m, rms=0.189 m, peak|δ|=0.50 rad
+delay=300 ms: max|e| after 1s=1.36 m, rms=0.928 m, peak|δ|=0.50 rad
+delay=350 ms: max|e| after 1s=2.56 m, rms=1.557 m, peak|δ|=0.50 rad

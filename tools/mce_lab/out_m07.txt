@@ -1,0 +1,2 @@
+Trapezoid: T=6.20s, peak accel=1.0 m/s^2, accel jumps at t=1.20s & 5.00s
+S-curve: T=6.44s, peak accel=1.00 m/s^2, peak jerk=4.0 m/s^3, end s=6.00m

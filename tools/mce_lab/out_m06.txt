@@ -1,0 +1,9 @@
+raw measurement RMSE=0.714 m; KF tuned RMSE=0.384 m
+Q=0.005: pos RMSE=0.377 m, vel RMSE=0.326 m/s
+Q=0.05: pos RMSE=0.384 m, vel RMSE=0.365 m/s
+Q=0.5: pos RMSE=0.498 m, vel RMSE=0.609 m/s
+delay=0 ms: pos RMSE=0.384 m
+delay=100 ms: pos RMSE=0.508 m
+delay=200 ms: pos RMSE=0.672 m
+delay=300 ms: pos RMSE=0.849 m
+delay=500 ms: pos RMSE=1.228 m

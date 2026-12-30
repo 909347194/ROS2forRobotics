@@ -1,0 +1,49 @@
+== out_m01.txt
+2nd-order zeta=0.2: overshoot=52.7%, ts(2%)=19.60s
+2nd-order zeta=0.5: overshoot=16.3%, ts(2%)=8.08s
+2nd-order zeta=0.707: overshoot=4.3%, ts(2%)=5.97s
+2nd-order zeta=1.0: overshoot=0.0%, ts(2%)=5.84s
+FO+delay Kp=2.2, T=0.5, tau=0.0: overshoot=-0.0%, ts(2%)=0.61s, max=1.000
+FO+delay Kp=2.2, T=0.5, tau=0.1: overshoot=3.5%, ts(2%)=0.43s, max=1.035
+FO+delay Kp=2.2, T=0.5, tau=0.3: overshoot=65.0%, ts(2%)=3.82s, max=1.650
+FO+delay Kp=2.2, T=0.5, tau=0.5: overshoot=112.0%, ts(2%)=nans, max=2.120
+== out_m02.txt
+P K=(3.2, 0.0, 0.0): overshoot=47.0%, ts(2%)=nans, ss=0.855
+PI K=(3.2, 0.8, 0.0): overshoot=60.6%, ts(2%)=nans, ss=0.984
+PID K=(3.2, 0.8, 1.5): overshoot=0.0%, ts(2%)=1.67s, ss=0.998
+SAT umax=1.2 aw=False: overshoot=22.6%, ts(2%)=5.03s, ss=1.010, I_end=0.51
+SAT umax=1.2 aw=True: overshoot=3.7%, ts(2%)=3.60s, ss=1.003, I_end=0.50
+noise sigma=0.006 filt=0.04: u_std=0.612, u_range=4.14
+noise sigma=0.006 filt=0.0001: u_std=5.913, u_range=36.87
+== out_m03.txt
+track gain x0.3: max|e_y| after 2s=0.666m, rms=0.190m, final=-0.0354m
+track gain x1.0: max|e_y| after 2s=0.279m, rms=0.081m, final=-0.1050m
+track gain x2.5: max|e_y| after 2s=0.262m, rms=0.045m, final=-0.0813m
+== out_m04.txt
+PP  Ld=1.5 m (rear axle): max|e_y| after 2s=0.018m, rms=0.010m
+PP  Ld=3.0 m (rear axle): max|e_y| after 2s=0.098m, rms=0.072m
+Stanley k=2 (front axle): max|e_y| after 2s=0.016m, rms=0.004m
+Stanley k=6 (front axle): max|e_y| after 2s=0.002m, rms=0.001m
+== out_m05.txt
+LQR  Q=diag(1,0.5), R=60: K=[0.123,0.820], peak|e|=1.000m, settle(2%)=3.95s
+LQR  Q=diag(60,8), R=1: K=[5.183,6.212], peak|e|=1.000m, settle(2%)=1.10s
+MPC constrained: peak|e|=1.000m, settle(2%)=2.10s, peak|u|=0.120rad
+== out_m06.txt
+raw measurement RMSE=0.714 m; KF tuned RMSE=0.384 m
+Q=0.005: pos RMSE=0.377 m, vel RMSE=0.326 m/s
+Q=0.05: pos RMSE=0.384 m, vel RMSE=0.365 m/s
+Q=0.5: pos RMSE=0.498 m, vel RMSE=0.609 m/s
+delay=0 ms: pos RMSE=0.384 m
+delay=100 ms: pos RMSE=0.508 m
+delay=200 ms: pos RMSE=0.672 m
+delay=300 ms: pos RMSE=0.849 m
+delay=500 ms: pos RMSE=1.228 m
+== out_m07.txt
+Trapezoid: T=6.20s, peak accel=1.0 m/s^2, accel jumps at t=1.20s & 5.00s
+S-curve: T=6.44s, peak accel=1.00 m/s^2, peak jerk=4.0 m/s^3, end s=6.00m
+== out_m08.txt
+delay=0 ms: max|e| after 1s=0.03 m, rms=0.007 m, peak|δ|=0.50 rad
+delay=100 ms: max|e| after 1s=0.04 m, rms=0.007 m, peak|δ|=0.50 rad
+delay=200 ms: max|e| after 1s=0.52 m, rms=0.189 m, peak|δ|=0.50 rad
+delay=300 ms: max|e| after 1s=1.36 m, rms=0.928 m, peak|δ|=0.50 rad
+delay=350 ms: max|e| after 1s=2.56 m, rms=1.557 m, peak|δ|=0.50 rad

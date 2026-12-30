@@ -1,0 +1,7 @@
+P K=(3.2, 0.0, 0.0): overshoot=47.0%, ts(2%)=nans, ss=0.855
+PI K=(3.2, 0.8, 0.0): overshoot=60.6%, ts(2%)=nans, ss=0.984
+PID K=(3.2, 0.8, 1.5): overshoot=0.0%, ts(2%)=1.67s, ss=0.998
+SAT umax=1.2 aw=False: overshoot=22.6%, ts(2%)=5.03s, ss=1.010, I_end=0.51
+SAT umax=1.2 aw=True: overshoot=3.7%, ts(2%)=3.60s, ss=1.003, I_end=0.50
+noise sigma=0.006 filt=0.04: u_std=0.612, u_range=4.14
+noise sigma=0.006 filt=0.0001: u_std=5.913, u_range=36.87

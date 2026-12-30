@@ -1,0 +1,8 @@
+2nd-order zeta=0.2: overshoot=52.7%, ts(2%)=19.60s
+2nd-order zeta=0.5: overshoot=16.3%, ts(2%)=8.08s
+2nd-order zeta=0.707: overshoot=4.3%, ts(2%)=5.97s
+2nd-order zeta=1.0: overshoot=0.0%, ts(2%)=5.84s
+FO+delay Kp=2.2, T=0.5, tau=0.0: overshoot=-0.0%, ts(2%)=0.61s, max=1.000
+FO+delay Kp=2.2, T=0.5, tau=0.1: overshoot=3.5%, ts(2%)=0.43s, max=1.035
+FO+delay Kp=2.2, T=0.5, tau=0.3: overshoot=65.0%, ts(2%)=3.82s, max=1.650
+FO+delay Kp=2.2, T=0.5, tau=0.5: overshoot=112.0%, ts(2%)=nans, max=2.120
