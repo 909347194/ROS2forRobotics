@@ -1,7 +1,7 @@
 # interview_lab — 面试 20 题里的「实测数字」
 
 课件 `25-C++核心面试20题.pptx` 里引用的 sizeof、偏移、扩容次数、分配次数，
-都来自这里，可用下面的命令复现。
+以及 `26-小林C++面试题速答.pptx` 里的基础 sizeof / 布局数字，都来自这里，可用下面的命令复现。
 
 ## 跑法
 
@@ -10,9 +10,11 @@ cd tools/interview_lab
 g++ -std=c++17 -O0 -g probe.cpp -o probe && ./probe
 g++ -std=c++17 -O2 -S vcall.cpp -o vcall.s     # 看虚函数调用的两条指令
 g++ -std=c++17 -O0 rtti.cpp -o rtti && ./rtti  # typeid 的修饰名与还原
+g++ -std=c++17 -O2 basics_probe.cpp -o basics && ./basics   # 26 讲：空类/对齐/lambda 大小
+gcc -std=c11 basics_probe.c -o basics_c && ./basics_c        # 26 讲：C 里 sizeof(1==1)=4
 ```
 
-输出已存 `out/OBSERVED.txt`。
+输出已存 `out/OBSERVED.txt` 与 `out/BASICS_OBSERVED.txt`（26 讲）。
 
 ## 环境
 

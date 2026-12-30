@@ -1,0 +1,10 @@
+== basics_probe (g++ 11.4.0 -std=c++17 -O2, x86-64) ==
+Empty=1 EmptyCtor=1
+Poly=8 PolyInt=16
+S=16 U=16 OnlyStatic=1
+align: char=1 int=4 double=8 S=8
+bool=1 (1==1)=1
+string=32 shared_ptr=16 unique_ptr=8 weak_ptr=16
+capacity: 1 2 4 8 16 32
+lambda0=1 lambda1=4
+C sizeof(1==1)=4

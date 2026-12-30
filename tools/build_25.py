@@ -1396,7 +1396,7 @@ s = page(prs)
 y0 = title(s, "参考资料", "题目怎么挑的，数字从哪来",
            "按高频程度与本课覆盖度挑选，不按某一家公司的题库；所有数字可复现。")
 refs = [
-    ("huihut/interview", "github.com/huihut/interview", "38k+ stars 的 C/C++ 面试知识地图：语言、STL、OS、网络、链接装载。用来对照覆盖面。"),
+    ("小林coding C++ 面试题", "xiaolincoding.com/interview/cpp.html", "本套 26 讲《66 问速答》的题单来源：基础 → 新特性 → 排查，按板块逐题对照。"),
     ("cppreference", "en.cppreference.com", "语言规则与标准库的最终裁判：RVO、memory_order、容器失效规则都以它为准。"),
     ("ISO C++ FAQ", "isocpp.org/wiki/faq", "语义边界的权威问答：构造期虚调用、moved-from 状态、ODR 都有明确说法。"),
     ("C++ Core Guidelines", "isocpp.github.io/CppCoreGuidelines", "工程实践与取舍：RAII、所有权、规则集；用来回答「为什么这样写」。"),
