@@ -43,7 +43,8 @@ def simulate_pp(Ld, dt=0.02, T=13.5):
         st = np.clip(s_now + Ld, 0, S[-1])
         xt = np.interp(st, S, PTS[:, 0]); yt = np.interp(st, S, PTS[:, 1])
         alpha = wrap(np.arctan2(yt - y, xt - x) - th)
-        kappa = 2 * np.sin(alpha) / Ld
+        ld = np.hypot(xt - x, yt - y)          # 实际弦长（前视距离按弧长取点）
+        kappa = 2 * np.sin(alpha) / max(ld, 1e-6)
         delta = np.clip(np.arctan(kappa * L_WB), -0.6, 0.6)
         x += V * np.cos(th) * dt; y += V * np.sin(th) * dt
         th = wrap(th + V * np.tan(delta) / L_WB * dt)
@@ -58,8 +59,8 @@ def simulate_stanley(k_gain, dt=0.02, T=13.5):
         idx = nearest_idx(pf_x, pf_y, idx, 300)
         xr, yr = PTS[idx]; psir = heading(xr)
         e_f = cross_track(pf_x, pf_y, idx)
-        psi_e = wrap(psir - th)
-        delta = np.clip(psi_e - np.arctan(k_gain * e_f / (V + 0.1)), -0.6, 0.6)
+        e_psi = wrap(th - psir)                # 车辆航向相对参考：左偏为正
+        delta = np.clip(-e_psi - np.arctan(k_gain * e_f / (V + 0.1)), -0.6, 0.6)
         x += V * np.cos(th) * dt; y += V * np.sin(th) * dt
         th = wrap(th + V * np.tan(delta) / L_WB * dt)
         # 记录前轴（控制点）轨迹与误差

@@ -1,4 +1,4 @@
-PP  Ld=1.5 m (rear axle): max|e_y| after 2s=0.018m, rms=0.010m
+PP  Ld=1.5 m (rear axle): max|e_y| after 2s=0.019m, rms=0.010m
 PP  Ld=3.0 m (rear axle): max|e_y| after 2s=0.098m, rms=0.072m
 Stanley k=2 (front axle): max|e_y| after 2s=0.016m, rms=0.004m
 Stanley k=6 (front axle): max|e_y| after 2s=0.002m, rms=0.001m

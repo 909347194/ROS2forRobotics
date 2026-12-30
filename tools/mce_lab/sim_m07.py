@@ -33,7 +33,8 @@ def scurve_profile():
     for j, dur in jerk_parts:
         n = int(round(dur / DT)); js.extend([j] * n)
     jerk = np.array(js); n = len(jerk)
-    a = np.cumsum(jerk) * DT; a -= np.linspace(0, a[-1], n) * (np.abs(np.linspace(0, 1, n)) > 0) if False else 0
+    # 各段边界处 jerk 回到旧值，数值积分误差由 s_acc/tc 的解析式补偿
+    a = np.cumsum(jerk) * DT
     v = np.cumsum(a) * DT; s_ = np.cumsum(v) * DT
     t = np.arange(n) * DT
     # scale tiny numeric drift at end
